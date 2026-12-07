@@ -63,14 +63,14 @@ namespace pstore::romfs {
   auto directory::find (std::string_view name) const -> iterator {
     // Directories are sorted by name: we can use a binary search here.
     auto const end = this->end ();
-    auto const pos =
+    auto pos =
       std::lower_bound (begin (), end, name, [] (dirent const & a, std::string_view const & b) {
         return a.name ().get () < b;
       });
-    if (pos != end && pos->name ().get () == name) {
-      return pos;
+    if (pos != end && pos->name ().get () != name) {
+      pos = end;
     }
-    return end;
+    return pos;
   }
 
   // check
