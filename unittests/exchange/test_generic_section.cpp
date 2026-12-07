@@ -19,6 +19,7 @@
 // Standard library includes
 #include <iterator>
 #include <sstream>
+#include <utility>
 
 // 3rd party includes
 #include <gtest/gtest.h>
@@ -215,11 +216,22 @@ namespace {
   template <typename T>
   using not_null = pstore::gsl::not_null<T>;
 
+  // The type of the JSON parser which understands section-kind Kind.
   template <pstore::repo::section_kind Kind, typename OutputIterator>
-  decltype (auto) parse (std::string const & src, not_null<pstore::database *> const db,
-                         pstore::exchange::import_ns::string_mapping const & names,
-                         OutputIterator * const inserter,                        // out
-                         not_null<pstore::repo::section_content *> const content // out
+  using section_parser_t =
+    decltype (make_json_object_parser<pstore::exchange::import_ns::section_to_importer_t<
+                pstore::repo::enum_to_section_t<Kind>, OutputIterator>> (
+      std::declval<pstore::database *> (), Kind,
+      std::declval<pstore::exchange::import_ns::string_mapping const *> (),
+      std::declval<not_null<pstore::repo::section_content *>> (),
+      std::declval<OutputIterator *> ()));
+
+  template <pstore::repo::section_kind Kind, typename OutputIterator>
+  section_parser_t<Kind, OutputIterator>
+  parse (std::string const & src, not_null<pstore::database *> const db,
+         pstore::exchange::import_ns::string_mapping const & names,
+         OutputIterator * const inserter,                        // out
+         not_null<pstore::repo::section_content *> const content // out
   ) {
 
     // The type used to store the properties of a section of section-kind Kind.
