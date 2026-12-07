@@ -137,6 +137,12 @@ else()
     GIT_REPOSITORY https://github.com/google/googletest.git
     GIT_TAG 52eb8108c5bdec04579160ae17225d66034bd723 # v1.17.0
   )
+  # Link gtest against the same (DLL) C runtime as pstore on Windows; otherwise
+  # the unit tests fail to link with runtime library mismatches.
+  set (gtest_force_shared_crt On CACHE BOOL "Always use msvcrt.dll")
+  # We don't want to install either gtest or gmock.
+  set (INSTALL_GTEST Off CACHE BOOL "Disable gtest install")
+  set (INSTALL_GMOCK Off CACHE BOOL "Disable gmock install")
   FetchContent_MakeAvailable(googletest)
 endif (PSTORE_FUZZTEST)
 
