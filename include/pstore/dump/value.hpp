@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <ctime>
 #include <ios>
+#include <iterator>
 #include <memory>
 #include <ostream>
 #include <string>
