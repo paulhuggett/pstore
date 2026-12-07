@@ -380,24 +380,23 @@ namespace pstore {
   // get current thread name
   // ~~~~~~~~~~~~~~~~~~~~~~~
   std::string basic_logger::get_current_thread_name () {
-    std::string const name = threads::get_name ();
-    if (!name.empty ()) {
-      return name;
-    }
+    std::string name = threads::get_name ();
+    if (name.empty ()) {
+      // If a thread name hasn't been explicitly set (or has been explictly set
+      // to an empty string), then construct something that allows us to
+      // identify this thread in the logs.
+      thread_local auto id = -1;
+      if (id == -1) {
+        static std::atomic<int> nextid;
+        id = nextid++;
+        PSTORE_ASSERT (id != -1);
+      }
 
-    // If a thread name hasn't been explicitly set (or has been explictly set
-    // to an empty string), then construct something that allows us to
-    // identify this thread in the logs.
-    thread_local auto id = -1;
-    if (id == -1) {
-      static std::atomic<int> nextid;
-      id = nextid++;
-      PSTORE_ASSERT (id != -1);
+      std::ostringstream str;
+      str << '(' << id << ')';
+      name = str.str ();
     }
-
-    std::ostringstream str;
-    str << '(' << id << ')';
-    return str.str ();
+    return name;
   }
 
 

@@ -149,6 +149,12 @@ FetchContent_Declare(
   GIT_TAG da5cf3106d71c98496aec7d1105b476506fe9ba2
 )
 FetchContent_MakeAvailable(peejay)
+# Treat peejay's headers as system headers so that pstore's (very strict)
+# warning settings are not applied to third-party code.
+get_target_property (peejay_include_dirs peejay INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties (
+  peejay PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${peejay_include_dirs}"
+)
 
 # The name of the vacuum (GC) executable.
 set (PSTORE_VACUUM_TOOL_NAME "pstore-vacuumd")
