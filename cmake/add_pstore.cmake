@@ -83,6 +83,10 @@ function (pstore_standalone_compiler_setup)
     -Wno-padded
     -Wno-switch-default
     -Wno-switch-enum
+    # Negative capabilities (REQUIRES(!mu)) are an experimental part of the
+    # thread-safety analysis. Newer libc++ annotates std::mutex, so this warning
+    # would demand an annotation on every function that takes a lock.
+    -Wno-thread-safety-negative
     -Wno-weak-vtables
   )
   if (${arg_IS_UNIT_TEST})
