@@ -12,13 +12,23 @@ jobs:
     klee-test:
         runs-on: ubuntu-latest
         container:
-            image: klee/klee:2.1
+            image: klee/klee:v3.2
             options: -u 0 --ulimit="stack=-1:-1"
         steps:
             - name: Harden Runner
               uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
               with:
                 egress-policy: audit
+
+            # The KLEE image does not include git, which is needed by CMake's
+            # FetchContent. The image's Kitware apt source has an expired
+            # signing key, so remove it before running apt-get (cmake is
+            # already installed).
+            - name: Install git
+              run: |
+                  rm -f /etc/apt/sources.list.d/*kitware*
+                  apt-get update
+                  apt-get install -y --no-install-recommends git ca-certificates
 
             - name: Checkout repository
               uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0

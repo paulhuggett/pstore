@@ -1,0 +1,9 @@
+# Sanitizer ignore list used when building the KLEE bitcode libraries.
+#
+# The bitcode libraries are compiled with -fsanitize=unsigned-integer-overflow
+# so that KLEE flags unexpected wrap-around in pstore code. The C++ standard
+# library headers deliberately rely on unsigned wrap-around (for example,
+# std::basic_string_view<>::_S_compare()) so those checks are suppressed for
+# code that lives in the standard library headers.
+[unsigned-integer-overflow]
+src:*/include/c\+\+/*

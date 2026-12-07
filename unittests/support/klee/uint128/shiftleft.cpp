@@ -28,7 +28,7 @@ int main (int argc, char * argv[]) {
   pstore::uint128 const result = value << dist;
   __uint128_t const resultx = to_native (value) << dist;
 
-#if 1 // PSTORE_KLEE_RUN
+#if PSTORE_KLEE_RUN
   std::fputs ("value:", stdout);
   dump_uint128 ("value:", value);
   std::printf (" dist:0x%x\n", dist);

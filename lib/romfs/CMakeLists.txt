@@ -61,10 +61,11 @@ if (PSTORE_BITCODE)
     PRIVATE -emit-llvm -target x86_64-pc-linux-gnu
             -fsanitize=signed-integer-overflow
             -fsanitize=unsigned-integer-overflow -fno-threadsafe-statics
+            "-fsanitize-ignorelist=${PSTORE_KLEE_SANITIZER_IGNORELIST}"
   )
   set_target_properties (
     pstore-romfs-bc PROPERTIES CXX_STANDARD "${pstore_cxx_version}"
                                CXX_STANDARD_REQUIRED Yes
   )
-  target_link_libraries (pstore-romfs-bc PUBLIC pstore-support-bc)
+  target_link_libraries (pstore-romfs-bc PUBLIC pstore-adt-bc pstore-support-bc)
 endif (PSTORE_BITCODE)

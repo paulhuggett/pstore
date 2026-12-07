@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # ===- unittests/klee/run_klee.py -----------------------------------------===//
 # *                     _    _            *
 # *  _ __ _   _ _ __   | | _| | ___  ___  *
@@ -14,7 +14,6 @@
 #  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # ===----------------------------------------------------------------------===//
-from __future__ import print_function
 import argparse
 import fnmatch
 import os
