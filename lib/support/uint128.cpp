@@ -15,6 +15,8 @@
 //===----------------------------------------------------------------------===//
 #include "pstore/support/uint128.hpp"
 
+#include <iterator>
+
 #include "pstore/support/maybe.hpp"
 
 namespace {
