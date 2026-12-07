@@ -18,6 +18,7 @@ cmake_minimum_required (VERSION 3.13)
 
 include (CheckCSourceCompiles)
 include (CMakeDependentOption)
+include (FetchContent)
 
 list (APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
@@ -117,7 +118,6 @@ option (PSTORE_FUZZTEST "Enable FuzzTest")
 
 if (PSTORE_FUZZTEST)
   set (FUZZTEST_FUZZING_MODE On)
-  include (FetchContent)
   set (FUZZTEST_REPO_BRANCH "1635d42" CACHE STRING "FuzzTest repository branch.")
   message ("Building fuzztest at branch " ${FUZZTEST_REPO_BRANCH})
   FetchContent_Declare (
@@ -129,7 +129,38 @@ if (PSTORE_FUZZTEST)
   enable_testing ()
   include (GoogleTest)
   fuzztest_setup_fuzzing_flags ()
+else()
+  # Pinned to googletest v1.17.0. Later versions deprecate testing::Invoke(),
+  # which pstore's unit tests use.
+  FetchContent_Declare(
+    googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG 52eb8108c5bdec04579160ae17225d66034bd723 # v1.17.0
+  )
+  # Link gtest against the same (DLL) C runtime as pstore on Windows; otherwise
+  # the unit tests fail to link with runtime library mismatches.
+  set (gtest_force_shared_crt On CACHE BOOL "Always use msvcrt.dll")
+  # We don't want to install either gtest or gmock.
+  set (INSTALL_GTEST Off CACHE BOOL "Disable gtest install")
+  set (INSTALL_GMOCK Off CACHE BOOL "Disable gmock install")
+  FetchContent_MakeAvailable(googletest)
 endif (PSTORE_FUZZTEST)
+
+# Pinned to the peejay commit previously used by the 3rd_party/peejay
+# submodule. Later versions of peejay require C++20 and have a different API
+# (small_vector.hpp, arrayvec.hpp, icubaby.hpp, and others were removed).
+FetchContent_Declare(
+  peejay
+  GIT_REPOSITORY https://github.com/paulhuggett/peejay.git
+  GIT_TAG da5cf3106d71c98496aec7d1105b476506fe9ba2
+)
+FetchContent_MakeAvailable(peejay)
+# Treat peejay's headers as system headers so that pstore's (very strict)
+# warning settings are not applied to third-party code.
+get_target_property (peejay_include_dirs peejay INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties (
+  peejay PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${peejay_include_dirs}"
+)
 
 # The name of the vacuum (GC) executable.
 set (PSTORE_VACUUM_TOOL_NAME "pstore-vacuumd")
@@ -193,7 +224,6 @@ add_custom_target (
 
 
 cmake_policy (SET CMP0077 NEW)
-set (PEEJAY_CXX17 ON)
 add_subdirectory (3rd_party)
 
 # Some tests, as well as broker-ui use Node.js/npm so let's check they are
