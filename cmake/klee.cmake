@@ -57,6 +57,11 @@ endfunction (print_target_properties)
 
 set (PSTORE_RUN_KLEE "${PSTORE_ROOT_DIR}/unittests/klee/run_klee.py")
 
+# The sanitizer ignore list used when compiling the KLEE bitcode libraries.
+set (PSTORE_KLEE_SANITIZER_IGNORELIST
+     "${PSTORE_ROOT_DIR}/cmake/klee_sanitizer_ignorelist.txt"
+)
+
 # The suport code assumes that we're using the KLEE Docker container which has
 # the sources and libraries in the locations given by the following two
 # variables:
@@ -169,12 +174,9 @@ function (pstore_add_klee_test)
     target_compile_options ("${bc_tname}" PRIVATE -emit-llvm)
 
     foreach (dependent ${depends})
-      # If the dependent target has public include directories, then add the
-      # same to the bitcode library.
-      get_target_property (includes ${dependent} INTERFACE_INCLUDE_DIRECTORIES)
-      if (NOT "${includes}" STREQUAL "includes-NOTFOUND")
-        target_include_directories ("${bc_tname}" PUBLIC "${includes}")
-      endif ()
+      # Pick up the usage requirements (such as include directories) of the
+      # dependent bitcode library and, transitively, of its dependencies.
+      target_link_libraries ("${bc_tname}" PRIVATE "${dependent}-bc")
     endforeach (dependent)
 
     # The executable.

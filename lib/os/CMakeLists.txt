@@ -112,6 +112,7 @@ if (PSTORE_BITCODE)
     PRIVATE -emit-llvm -target x86_64-pc-linux-gnu
             -fsanitize=signed-integer-overflow
             -fsanitize=unsigned-integer-overflow -fno-threadsafe-statics
+            "-fsanitize-ignorelist=${PSTORE_KLEE_SANITIZER_IGNORELIST}"
   )
   set_target_properties (
     pstore-os-bc PROPERTIES CXX_STANDARD "${pstore_cxx_version}"

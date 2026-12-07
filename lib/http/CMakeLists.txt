@@ -103,13 +103,14 @@ if (PSTORE_BITCODE)
     PRIVATE -emit-llvm -target x86_64-pc-linux-gnu
             -fsanitize=signed-integer-overflow
             -fsanitize=unsigned-integer-overflow -fno-threadsafe-statics
+            "-fsanitize-ignorelist=${PSTORE_KLEE_SANITIZER_IGNORELIST}"
   )
   set_target_properties (
     pstore-http-bc PROPERTIES CXX_STANDARD "${pstore_cxx_version}"
                               CXX_STANDARD_REQUIRED Yes
   )
   target_link_libraries (
-    pstore-http-bc PUBLIC pstore-brokerface-bc pstore-romfs-bc pstore-os-bc
+    pstore-http-bc PUBLIC peejay pstore-adt-bc pstore-romfs-bc pstore-os-bc
                           pstore-support-bc
   )
 endif (PSTORE_BITCODE)

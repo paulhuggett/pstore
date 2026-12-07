@@ -37,14 +37,14 @@ namespace {
     {"..", &dir3},
     {"f", file1, pstore::romfs::stat{sizeof (file1), pstore::romfs::mode_t::file, 0}},
   }};
-  directory const dir0{dir0_membs};
+  directory const dir0{pstore::gsl::make_span (dir0_membs)};
   std::array<dirent, 4> const dir3_membs = {{
     {".", &dir3},
     {"..", &dir3},
     {"d", &dir0},
     {"g", file1, pstore::romfs::stat{sizeof (file1), pstore::romfs::mode_t::file, 0}},
   }};
-  directory const dir3{dir3_membs};
+  directory const dir3{pstore::gsl::make_span (dir3_membs)};
   directory const * const root = &dir3;
 
 } // end anonymous namespace
