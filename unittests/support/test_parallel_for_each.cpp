@@ -113,10 +113,14 @@ TEST (ParallelForEachException, WorkerExceptionPropogates) {
   // Check that an exception throw in a worker thread fully propogates back to the caller.
 #ifdef PSTORE_EXCEPTIONS
   class custom_exception : public std::exception {};
+  // A function object rather than a lambda so that the call operator can be
+  // marked [[noreturn]] (keeping -Wmissing-noreturn quiet).
+  struct thrower {
+    [[noreturn]] void operator() (int) const { throw custom_exception{}; }
+  };
   auto op = [&] () {
     std::array<int, 2> const src{{3, 5}};
-    pstore::parallel_for_each (std::begin (src), std::end (src),
-                               [] (int) { throw custom_exception{}; });
+    pstore::parallel_for_each (std::begin (src), std::end (src), thrower{});
   };
   EXPECT_THROW (op (), custom_exception);
 #endif // PSTORE_EXCEPTIONS
