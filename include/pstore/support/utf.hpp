@@ -118,10 +118,7 @@ using TCHAR = char;
 namespace pstore {
   namespace utf {
 
-    using utf8_string = std::basic_string<std::uint8_t>;
     using utf16_string = std::basic_string<char16_t>;
-
-    auto operator<< (std::ostream & os, utf8_string const & s) -> std::ostream &;
 
   } // end namespace utf
 } // end namespace pstore
