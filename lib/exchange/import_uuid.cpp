@@ -23,7 +23,7 @@ namespace pstore::exchange::import_ns {
           , v_{v} {}
 
   std::error_code uuid_rule::string_value (peejay::u8string_view v) {
-    if (std::optional<uuid> const value = uuid::from_string (v)) {
+    if (std::optional<uuid> const value = uuid::from_string (as_string_view (v))) {
       *v_ = *value;
       return pop ();
     }

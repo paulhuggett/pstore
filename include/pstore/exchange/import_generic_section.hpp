@@ -79,19 +79,19 @@ namespace pstore::exchange::import_ns {
   // ~~~
   template <typename OutputIterator>
   std::error_code generic_section<OutputIterator>::key (peejay::u8string_view k) {
-    if (k == "data") {
+    if (k == u8"data") {
       seen_[data] = true; // string (ascii85)
       return this->push<string_rule> (&data_);
     }
-    if (k == "align") {
+    if (k == u8"align") {
       seen_[align] = true; // integer
       return this->push<uinteger_rule> (&align_);
     }
-    if (k == "ifixups") {
+    if (k == u8"ifixups") {
       seen_[ifixups] = true;
       return push_array_rule<ifixups_object> (this, names_, &content_->ifixups);
     }
-    if (k == "xfixups") {
+    if (k == u8"xfixups") {
       seen_[xfixups] = true;
       return push_array_rule<xfixups_object> (this, names_, &content_->xfixups);
     }

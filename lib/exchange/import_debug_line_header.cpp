@@ -63,7 +63,7 @@ namespace pstore::exchange::import_ns {
   // key
   // ~~~
   std::error_code debug_line_index::key (peejay::u8string_view s) {
-    if (std::optional<uint128> const digest = uint128::from_hex_string (s)) {
+    if (std::optional<uint128> const digest = uint128::from_hex_string (as_string_view (s))) {
       digest_ = *digest;
       return {};
     }

@@ -503,7 +503,7 @@ TEST_F (ExternalFixupMembersImport, Type) {
 
   pstore::exchange::import_ns::string_mapping imported_names;
   // Add a single name with index 0.
-  ASSERT_EQ (imported_names.add_string (&transaction, "name"), std::error_code{});
+  ASSERT_EQ (imported_names.add_string (&transaction, u8"name"), std::error_code{});
 
   // The type key is missing altogether.
   {
@@ -529,7 +529,7 @@ TEST_F (ExternalFixupMembersImport, IsWeak) {
 
   pstore::exchange::import_ns::string_mapping imported_names;
   // Add a single name with index 0.
-  ASSERT_EQ (imported_names.add_string (&transaction, "name"), std::error_code{});
+  ASSERT_EQ (imported_names.add_string (&transaction, u8"name"), std::error_code{});
 
   // The is_weak key is missing altogether. That's okay: the default is 'false'.
   {
@@ -551,7 +551,7 @@ TEST_F (ExternalFixupMembersImport, Offset) {
   mock_mutex mutex;
   auto transaction = begin (db_, transaction_lock{mutex});
   pstore::exchange::import_ns::string_mapping imported_names;
-  ASSERT_EQ (imported_names.add_string (&transaction, "name"), std::error_code{});
+  ASSERT_EQ (imported_names.add_string (&transaction, u8"name"), std::error_code{});
 
   // The offset key is missing altogether.
   {
@@ -582,7 +582,7 @@ TEST_F (ExternalFixupMembersImport, Addend) {
   mock_mutex mutex;
   auto transaction = begin (db_, transaction_lock{mutex});
   pstore::exchange::import_ns::string_mapping imported_names;
-  ASSERT_EQ (imported_names.add_string (&transaction, "name"), std::error_code{});
+  ASSERT_EQ (imported_names.add_string (&transaction, u8"name"), std::error_code{});
 
   // The "addend" key is missing altogether. That's okay: the default is 0.
   {

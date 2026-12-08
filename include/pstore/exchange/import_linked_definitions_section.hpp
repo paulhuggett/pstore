@@ -77,11 +77,11 @@ namespace pstore::exchange::import_ns {
   // ~~~
   template <typename OutputIterator>
   std::error_code linked_definition<OutputIterator>::key (peejay::u8string_view k) {
-    if (k == "compilation") {
+    if (k == u8"compilation") {
       seen_[compilation] = true;
       return this->push<string_rule> (&compilation_);
     }
-    if (k == "index") {
+    if (k == u8"index") {
       seen_[index] = true;
       return this->push<uinteger_rule> (&index_);
     }

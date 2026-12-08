@@ -22,6 +22,7 @@
 
 // standard library
 #include <sstream>
+#include <string_view>
 
 // 3rd party
 #include "peejay/json.hpp"
@@ -34,6 +35,13 @@ namespace pstore::exchange::import_ns {
 
   template <typename T>
   using not_null = gsl::not_null<T>;
+
+  /// Converts a peejay UTF-8 string view to a std::string_view. In C++20, peejay's char8 type is
+  /// char8_t rather than char so the two string view types are no longer interchangeable.
+  inline std::string_view as_string_view (peejay::u8string_view const s) noexcept {
+    // char may alias any object type so viewing the UTF-8 code units as char is safe.
+    return {reinterpret_cast<char const *> (s.data ()), s.size ()};
+  }
 
   //*           _      *
   //*  _ _ _  _| |___  *
@@ -153,7 +161,7 @@ namespace pstore::exchange::import_ns {
     std::error_code begin_array () { return top ()->begin_array (); }
     std::error_code end_array () { return top ()->end_array (); }
     std::error_code begin_object () { return top ()->begin_object (); }
-    std::error_code key (std::string_view k) { return top ()->key (k); }
+    std::error_code key (peejay::u8string_view k) { return top ()->key (k); }
     std::error_code end_object () { return top ()->end_object (); }
 
   private:

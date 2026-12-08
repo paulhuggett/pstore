@@ -69,15 +69,15 @@ namespace {
     using pstore::exchange::import_ns::uuid_rule;
 
     // TODO: check that 'version' is the first key that we see.
-    if (key == "version") {
+    if (key == u8"version") {
       seen_[version] = true;
       return push<uinteger_rule> (&version_);
     }
-    if (key == "id") {
+    if (key == u8"id") {
       seen_[id] = true;
       return push<uuid_rule> (&id_);
     }
-    if (key == "transactions") {
+    if (key == u8"transactions") {
       seen_[transactions] = true;
       return push<transaction_array<pstore::transaction_lock>> (&names_, &paths_);
     }

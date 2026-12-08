@@ -73,11 +73,11 @@ namespace pstore::exchange::import_ns {
   // ~~~
   template <typename OutputIterator>
   std::error_code bss_section<OutputIterator>::key (peejay::u8string_view k) {
-    if (k == "align") {
+    if (k == u8"align") {
       seen_[align] = true; // integer
       return this->push<uinteger_rule> (&align_);
     }
-    if (k == "size") {
+    if (k == u8"size") {
       seen_[size] = true;
       return this->push<uinteger_rule> (&size_);
     }

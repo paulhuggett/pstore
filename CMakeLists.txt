@@ -22,7 +22,7 @@ include (FetchContent)
 
 list (APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-set (pstore_cxx_version "17" CACHE STRING "The version of C++ used by pstore")
+set (pstore_cxx_version "20" CACHE STRING "The version of C++ used by pstore")
 set (PSTORE_VERSION_MAJOR 0)
 set (PSTORE_VERSION_MINOR 1)
 

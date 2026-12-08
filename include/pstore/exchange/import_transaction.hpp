@@ -70,19 +70,19 @@ namespace pstore::exchange::import_ns {
   template <typename TransactionLock>
   std::error_code transaction_contents<TransactionLock>::key (peejay::u8string_view s) {
     // TODO: check that "names" is the first key that we see.
-    if (s == "names") {
+    if (s == u8"names") {
       return push_array_rule<strings_array_members> (this, &transaction_, names_);
     }
-    if (s == "paths") {
+    if (s == u8"paths") {
       return push_array_rule<strings_array_members> (this, &transaction_, paths_);
     }
-    if (s == "debugline") {
+    if (s == u8"debugline") {
       return push_object_rule<debug_line_index> (this, &transaction_);
     }
-    if (s == "fragments") {
+    if (s == u8"fragments") {
       return push_object_rule<fragment_index> (this, &transaction_, names_.get ());
     }
-    if (s == "compilations") {
+    if (s == u8"compilations") {
       return push_object_rule<compilations_index> (this, &transaction_, names_.get ());
     }
     return error::unknown_transaction_object_key;
