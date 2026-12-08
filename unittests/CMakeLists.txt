@@ -23,7 +23,9 @@ set_target_properties (
 set_property (
   TARGET pstore-unit-test-harness PROPERTY CXX_STANDARD_REQUIRED Yes
 )
-set_property (TARGET pstore-unit-test-harness PROPERTY CXX_STANDARD 14)
+set_property (
+  TARGET pstore-unit-test-harness PROPERTY CXX_STANDARD "${pstore_cxx_version}"
+)
 pstore_add_additional_compiler_flags (pstore-unit-test-harness)
 target_link_libraries (pstore-unit-test-harness PUBLIC gtest gmock)
 target_include_directories (pstore-unit-test-harness PRIVATE ../include)

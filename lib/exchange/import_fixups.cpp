@@ -25,7 +25,7 @@ namespace pstore::exchange::import_ns {
     // ~~~~~~~~~~~~
     std::error_code section_name::string_value (peejay::u8string_view s) {
       // TODO: this map appears both here and in the fragment code.
-#define X(a) {#a, pstore::repo::section_kind::a},
+#define X(a) {u8"" #a, pstore::repo::section_kind::a},
       static std::unordered_map<peejay::u8string_view, repo::section_kind> map = {
         PSTORE_MCREPO_SECTION_KINDS};
 #undef X
@@ -62,19 +62,19 @@ namespace pstore::exchange::import_ns {
   // key
   // ~~~
   std::error_code internal_fixup::key (peejay::u8string_view k) {
-    if (k == "section") {
+    if (k == u8"section") {
       seen_[section] = true;
       return this->push<details::section_name> (&section_);
     }
-    if (k == "type") {
+    if (k == u8"type") {
       seen_[type] = true;
       return this->push<uinteger_rule> (&type_);
     }
-    if (k == "offset") {
+    if (k == u8"offset") {
       seen_[offset] = true;
       return this->push<uinteger_rule> (&offset_);
     }
-    if (k == "addend") {
+    if (k == u8"addend") {
       seen_[addend] = true;
       return this->push<integer_rule> (&addend_);
     }
@@ -120,23 +120,23 @@ namespace pstore::exchange::import_ns {
   // key
   // ~~~
   std::error_code external_fixup::key (peejay::u8string_view k) {
-    if (k == "name") {
+    if (k == u8"name") {
       seen_[name_index] = true;
       return this->push<uinteger_rule> (&name_);
     }
-    if (k == "type") {
+    if (k == u8"type") {
       seen_[type] = true;
       return this->push<uinteger_rule> (&type_);
     }
-    if (k == "is_weak") {
+    if (k == u8"is_weak") {
       seen_[is_weak] = true;
       return this->push<bool_rule> (&is_weak_);
     }
-    if (k == "offset") {
+    if (k == u8"offset") {
       seen_[offset] = true;
       return this->push<uinteger_rule> (&offset_);
     }
-    if (k == "addend") {
+    if (k == u8"addend") {
       seen_[addend] = true;
       return this->push<integer_rule> (&addend_);
     }

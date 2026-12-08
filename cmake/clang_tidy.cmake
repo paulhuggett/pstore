@@ -176,7 +176,7 @@ function (add_clang_tidy_target source_target)
       "${tidy_target}"
       COMMAND
         "${tidy_path}" -header-filter="${PROJECT_SOURCE_DIR}/include/.*"
-        ${cpp_files} -- -std=c++14 -D NDEBUG
+        ${cpp_files} -- -std=c++${pstore_cxx_version} -D NDEBUG
         "-I$<JOIN:$<TARGET_PROPERTY:${source_target},INCLUDE_DIRECTORIES>,;-I>"
         ${sys_includes}
       WORKING_DIRECTORY "${source_target_dir}"

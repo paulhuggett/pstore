@@ -22,7 +22,7 @@ include (CheckCXXSourceCompiles)
 
 function (pstore_check_cxx_atomics varname)
   set (OLD_CMAKE_REQUIRED_FLAGS ${CMAKE_REQUIRED_FLAGS})
-  set (CMAKE_REQUIRED_FLAGS "-std=c++11 ${CMAKE_REQUIRED_FLAGS}")
+  set (CMAKE_REQUIRED_FLAGS "-std=c++${pstore_cxx_version} ${CMAKE_REQUIRED_FLAGS}")
   check_cxx_source_compiles (
     "
 #include <cstdint>

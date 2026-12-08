@@ -34,7 +34,7 @@ namespace pstore::exchange::import_ns {
   // ~~~~~~~~~~
   std::error_code string_mapping::add_string (not_null<transaction_base *> const transaction,
                                               peejay::u8string_view str) {
-    strings_.push_back (std::string{str});
+    strings_.push_back (std::string{as_string_view (str)});
     std::string const & x = strings_.back ();
 
     views_.emplace_back (make_sstring_view (x));

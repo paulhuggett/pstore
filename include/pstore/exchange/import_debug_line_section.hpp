@@ -67,7 +67,7 @@ namespace pstore::exchange::import_ns {
   // ~~~
   template <typename OutputIterator>
   std::error_code debug_line_section<OutputIterator>::key (peejay::u8string_view k) {
-    if (k == "header") {
+    if (k == u8"header") {
       seen_[header] = true;
       return this->template push<string_rule> (&header_digest_);
     }

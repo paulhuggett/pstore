@@ -20,7 +20,8 @@
 
 set (CMAKE_REQUIRED_LIBRARIES)
 
-# I need these tests to be performed with the compiler in C++14 mode.
+# I need these tests to be performed with the compiler in the same C++ mode as
+# the rest of pstore.
 # Unfortunately, there's no simple way to tell cmake that so I manually enable
 # the language by setting CMAKE_CXX_FLAGS and restoring it at the end. See also
 # <https://gitlab.kitware.com/cmake/cmake/issues/15361>.
