@@ -56,27 +56,25 @@ namespace pstore::broker {
     cv_.notify_all (-1);
   }
 
-  // get pid
-  // ~~~~~~~
-  std::optional<process_identifier> gc_watch_thread::get_pid (std::string const & path) {
-    std::unique_lock<decltype (mut_)> const lock{mut_};
-    if (!processes_.presentl (path)) {
-      return std::nullopt;
-    }
-    return processes_.getr (path);
-  }
-
   // stop vacuum
   // ~~~~~~~~~~~
   bool gc_watch_thread::stop_vacuum (std::string const & path) {
-    if (std::optional<process_identifier> const pid = this->get_pid (path)) {
-      log (priority::info, "Killing GC for ", logger::quoted{path.c_str ()});
-      this->kill (*pid);
-      processes_.erasel (path);
-      return true;
+    // The lock must be held for the whole lookup/kill/erase sequence: the watcher thread
+    // iterates over processes_ (with mut_ held) and must never observe it being modified.
+    std::unique_lock<decltype (mut_)> const lock{mut_};
+    if (!processes_.presentl (path)) {
+      log (priority::info, "No GC process running for ", logger::quoted{path.c_str ()});
+      return false;
     }
-    log (priority::info, "No GC process running for ", logger::quoted{path.c_str ()});
-    return false;
+    log (priority::info, "Killing GC for ", logger::quoted{path.c_str ()});
+    this->kill (processes_.getr (path));
+    // Removing the process from processes_ need not release its handle (on Windows): the
+    // watcher thread may be waiting on it and keeps its own reference to the process until
+    // that wait returns. Wake the watcher so that it stops waiting on (and releases) the
+    // process promptly rather than whenever the process finally exits.
+    processes_.erasel (path);
+    cv_.notify_all (-1);
+    return true;
   }
 
   // stop

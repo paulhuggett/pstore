@@ -15,6 +15,7 @@
 //===----------------------------------------------------------------------===//
 #include "pstore/broker/gc.hpp"
 
+#include <chrono>
 #include <cstring>
 #include <initializer_list>
 #include <thread>
@@ -232,3 +233,31 @@ TEST_F (Gc, StartAndKill) {
   gc.stop ();
   thread.join ();
 }
+
+#ifdef _WIN32
+// A GC process that exits must be removed from the watcher's collection and must not be
+// killed.
+TEST_F (Gc, ProcessExits) {
+  constexpr auto path = "path0";
+  process_identifier const pid = make_process_id ();
+
+  test_watch_thread gc;
+  EXPECT_CALL (gc, spawn (ElementsAre (StrEq (vacuum_exe.c_str ()), StrEq (path), nullptr)))
+    .WillOnce (Return (pid));
+  EXPECT_CALL (gc, kill (_)).Times (0);
+
+  std::thread thread{[&gc] () { gc.watcher (); }};
+  gc.start_vacuum (path);
+  EXPECT_EQ (gc.size (), 1U);
+  // Simulate the process exiting by signaling its (fake) process handle.
+  ASSERT_TRUE (::SetEvent (pid->process ()));
+
+  auto const deadline = std::chrono::steady_clock::now () + std::chrono::seconds{30};
+  while (gc.size () > 0U && std::chrono::steady_clock::now () < deadline) {
+    std::this_thread::sleep_for (std::chrono::milliseconds{1});
+  }
+  EXPECT_EQ (gc.size (), 0U);
+  gc.stop ();
+  thread.join ();
+}
+#endif // _WIN32
