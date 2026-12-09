@@ -148,8 +148,11 @@ namespace pstore::broker {
             break;
           }
 
-          std::string const & db_path = processes_.getl (pid);
-          log (priority::info, "GC exited for ", db_path);
+          // The process won't be in processes_ if stop_vacuum() was called for it. (Using
+          // getl() to look it up would add an entry for it.)
+          if (processes_.presentr (pid)) {
+            log (priority::info, "GC exited for ", processes_.getl (pid));
+          }
           // TODO: push a message to a channel which will tell a listener that this GC
           // process has exited (and why)
 

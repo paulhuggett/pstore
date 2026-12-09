@@ -68,7 +68,12 @@ namespace pstore::broker {
     }
     log (priority::info, "Killing GC for ", logger::quoted{path.c_str ()});
     this->kill (processes_.getr (path));
+    // Removing the process from processes_ need not release its handle (on Windows): the
+    // watcher thread may be waiting on it and keeps its own reference to the process until
+    // that wait returns. Wake the watcher so that it stops waiting on (and releases) the
+    // process promptly rather than whenever the process finally exits.
     processes_.erasel (path);
+    cv_.notify_all (-1);
     return true;
   }
 

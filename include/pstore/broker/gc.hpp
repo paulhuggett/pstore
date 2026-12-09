@@ -42,7 +42,8 @@ namespace pstore::broker {
     void start_vacuum (std::string const & db_path);
 
     /// If a GC process is running for \p path, it is killed and true returned otherwise
-    /// false.
+    /// false. The process is removed from the collection of GC processes immediately but, on
+    /// Windows, its handle is not closed until the watcher thread has finished waiting on it.
     ///
     /// \param path  Path of a pstore file.
     /// \returns True if a GC process is running for \p path otherwise false.
