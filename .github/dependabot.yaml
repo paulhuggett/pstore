@@ -8,14 +8,14 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: daily
+      interval: monthly
 
   - package-ecosystem: npm
     directory: /tools/broker_ui
     schedule:
-      interval: daily
+      interval: monthly
 
   - package-ecosystem: npm
     directory: /utils/exchange_schema
     schedule:
-      interval: daily
+      interval: monthly
