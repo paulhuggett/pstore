@@ -68,10 +68,6 @@ namespace pstore::broker {
     virtual process_identifier spawn (std::initializer_list<gsl::czstring> argv);
     virtual void kill (process_identifier const & pid);
 
-    /// \param path  The path of a pstore file.
-    /// \returns  The proccess-id for a GC runnning on a file at the path given by \p path.
-    std::optional<process_identifier> get_pid (std::string const & path);
-
 #ifdef _WIN32
     static constexpr auto vacuumd_name = PSTORE_VACUUM_TOOL_NAME ".exe";
     using process_bimap = bimap<std::string, broker::process_identifier, std::less<std::string>,
