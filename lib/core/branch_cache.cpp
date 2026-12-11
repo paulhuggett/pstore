@@ -23,7 +23,7 @@ namespace pstore::index::details {
   // find
   // ~~~~
   auto branch_cache::find (address const addr) -> std::optional<entry> {
-    std::lock_guard<std::mutex> const lock{mut_};
+    std::scoped_lock const lock{mut_};
     auto const pos = map_.find (addr);
     if (pos == map_.end ()) {
       ++stats_.misses;
@@ -39,7 +39,7 @@ namespace pstore::index::details {
   // ~~~~~~
   void branch_cache::insert (address const addr, entry e, std::size_t const node_bytes) {
     std::size_t const bytes = node_bytes + entry_overhead;
-    std::lock_guard<std::mutex> const lock{mut_};
+    std::scoped_lock const lock{mut_};
     if (auto const pos = map_.find (addr); pos != map_.end ()) {
       this->erase (pos);
     }
@@ -56,7 +56,7 @@ namespace pstore::index::details {
   // erase from
   // ~~~~~~~~~~
   void branch_cache::erase_from (address const first) {
-    std::lock_guard<std::mutex> const lock{mut_};
+    std::scoped_lock const lock{mut_};
     for (auto pos = map_.lower_bound (first); pos != map_.end ();) {
       auto const next = std::next (pos);
       this->erase (pos);
@@ -67,7 +67,7 @@ namespace pstore::index::details {
   // clear
   // ~~~~~
   void branch_cache::clear () {
-    std::lock_guard<std::mutex> const lock{mut_};
+    std::scoped_lock const lock{mut_};
     map_.clear ();
     lru_.clear ();
     size_bytes_ = 0;
@@ -76,28 +76,28 @@ namespace pstore::index::details {
   // set capacity
   // ~~~~~~~~~~~~
   void branch_cache::set_capacity (std::size_t const capacity) {
-    std::lock_guard<std::mutex> const lock{mut_};
+    std::scoped_lock const lock{mut_};
     capacity_ = capacity;
     this->evict_to (capacity);
   }
 
   std::size_t branch_cache::capacity () const {
-    std::lock_guard<std::mutex> const lock{mut_};
+    std::scoped_lock const lock{mut_};
     return capacity_;
   }
 
   std::size_t branch_cache::size_bytes () const {
-    std::lock_guard<std::mutex> const lock{mut_};
+    std::scoped_lock const lock{mut_};
     return size_bytes_;
   }
 
   std::size_t branch_cache::size () const {
-    std::lock_guard<std::mutex> const lock{mut_};
+    std::scoped_lock const lock{mut_};
     return map_.size ();
   }
 
   auto branch_cache::stats () const -> statistics {
-    std::lock_guard<std::mutex> const lock{mut_};
+    std::scoped_lock const lock{mut_};
     return stats_;
   }
 

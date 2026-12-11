@@ -220,10 +220,11 @@ namespace pstore::index::details {
     void * const mem =
       ::operator new (std::max (sizeof (branch), branch::size_bytes (num_children)));
     auto * const b = new (mem) branch (bitmap, children);
-    // If the shared_ptr constructor throws, it calls the deleter.
-    return std::shared_ptr<branch const> (b, [] (branch const * const p) noexcept {
+    // The object was created with placement new so the deleter must call the destructor
+    // before releasing the memory. If the shared_ptr constructor throws, it calls the deleter.
+    return std::shared_ptr<branch> (b, [] (branch * const p) noexcept {
       p->~branch ();
-      ::operator delete (const_cast<branch *> (p));
+      ::operator delete (p);
     });
   }
 
