@@ -16,6 +16,7 @@
 /// \file hamt_map_types.cpp
 #include "pstore/core/hamt_map_types.hpp"
 
+#include <algorithm>
 #include <new>
 
 namespace pstore::index::details {
@@ -211,8 +212,13 @@ namespace pstore::index::details {
   // ~~~~~~~~~~~
   auto branch::make_shared (hash_type const bitmap, gsl::span<index_pointer const> const children)
     -> std::shared_ptr<branch const> {
+    auto const num_children = static_cast<std::size_t> (children.size ());
+    PSTORE_ASSERT (num_children > 0U && num_children <= hash_size);
+    // size_bytes() is at least sizeof (branch) for any non-empty branch. Taking the maximum
+    // makes it clear (to static analysers in particular) that constructing the branch cannot
+    // overrun the allocation even if this function were called with no children.
     void * const mem =
-      ::operator new (branch::size_bytes (static_cast<std::size_t> (children.size ())));
+      ::operator new (std::max (sizeof (branch), branch::size_bytes (num_children)));
     auto * const b = new (mem) branch (bitmap, children);
     // If the shared_ptr constructor throws, it calls the deleter.
     return std::shared_ptr<branch const> (b, [] (branch const * const p) noexcept {
