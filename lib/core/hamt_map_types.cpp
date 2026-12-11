@@ -415,9 +415,77 @@ namespace pstore::index::details {
     return addr;
   }
 
+  // store delta or full
+  // ~~~~~~~~~~~~~~~~~~~
+  address branch::store_delta_or_full (transaction_base & transaction, delta_policy const & policy,
+                                       index_pointer const origin) const {
+    PSTORE_ASSERT (origin.is_branch () && origin.is_address ());
+    database const & db = transaction.db ();
+
+    // Materialise the origin. This also validates its delta chain (if any).
+    std::shared_ptr<branch const> const original = branch::read_node (db, origin);
+
+    // The chain depth and cumulative count that a new delta would have.
+    std::size_t depth = 1U;
+    std::size_t cumulative = 0U;
+    if (origin.is_delta ()) {
+      auto const od = branch_delta::read (db, origin.untag_address<branch_delta> ());
+      depth += od->depth ();
+      cumulative = od->cumulative ();
+    }
+
+    // Find the slots that are new or whose value differs from the origin. Our children have
+    // already been flushed so any child that was modified now has a new store address.
+    auto changed = hash_type{0};
+    std::array<index_pointer, hash_size> values;
+    std::size_t num_changed = 0;
+    {
+      auto it = this->begin ();
+      for (hash_type bm = bitmap_; bm != 0U; bm &= bm - 1U) {
+        unsigned const slot = bit_count::ctz (bm);
+        index_pointer const child = *(it++);
+        if (auto const [orig_child, orig_index] = original->lookup (slot);
+            orig_index == not_found || orig_child != child) {
+          changed |= hash_type{1} << slot;
+          values[num_changed++] = child;
+        }
+      }
+    }
+
+    if (num_changed == 0U) {
+      if (bitmap_ == original->get_bitmap ()) {
+        // This branch is identical to its origin: there's nothing to write.
+        return origin.to_address ();
+      }
+    } else {
+      cumulative += num_changed;
+      if (policy.use_delta (this->size (), num_changed, depth, cumulative)) {
+        return branch_delta::write (transaction, origin, static_cast<std::uint16_t> (depth),
+                                    static_cast<std::uint32_t> (cumulative), bitmap_, changed,
+                                    gsl::make_span (std::as_const (values).data (),
+                                                    static_cast<std::ptrdiff_t> (num_changed)));
+      }
+    }
+    return this->store_node (transaction) | branch_bit;
+  }
+
   // flush
   // ~~~~~
-  address branch::flush (transaction_base & transaction, unsigned shifts) {
+  address branch::flush (transaction_base & transaction, unsigned const shifts) {
+    return this->flush_impl (transaction, shifts, nullptr, nullptr);
+  }
+
+  address branch::flush (transaction_base & transaction, unsigned const shifts,
+                         delta_policy const & policy, branch_origins const & origins) {
+    return this->flush_impl (transaction, shifts, &policy, &origins);
+  }
+
+  // flush impl
+  // ~~~~~~~~~~
+  address branch::flush_impl (transaction_base & transaction, unsigned shifts,
+                              delta_policy const * const policy,
+                              branch_origins const * const origins) {
+    PSTORE_ASSERT ((policy == nullptr) == (origins == nullptr));
     shifts += hash_index_bits;
     for (auto & p : *this) {
       // If it is a heap node, flush its children first (depth-first search).
@@ -425,7 +493,7 @@ namespace pstore::index::details {
         if (shifts < max_hash_bits) { // internal node
           PSTORE_ASSERT (p.is_branch ());
           auto * const internal = p.untag<branch *> ();
-          p = internal->flush (transaction, shifts);
+          p = internal->flush_impl (transaction, shifts, policy, origins);
           // This node is owned by a container in the outer HAMT structure. Don't
           // delete it here. If this ever changes, then add a 'delete internal;'
           // here.
@@ -438,7 +506,30 @@ namespace pstore::index::details {
       }
     }
     // Flush itself.
+    if (policy != nullptr && policy->enabled) {
+      if (index_pointer const origin = origins->find (this); !origin.is_empty ()) {
+        return this->store_delta_or_full (transaction, *policy, origin);
+      }
+    }
     return this->store_node (transaction) | branch_bit;
+  }
+
+  //*     _     _ _                      _ _          *
+  //*  __| |___| | |_ __ _   _ __  ___| (_)__ _  _   *
+  //* / _` / -_) |  _/ _` | | '_ \/ _ \ | / _| || |  *
+  //* \__,_\___|_|\__\__,_| | .__/\___/_|_\__|\_, |  *
+  //*                       |_|               |__/   *
+  // use delta
+  // ~~~~~~~~~
+  bool delta_policy::use_delta (std::size_t const num_children, std::size_t const num_changed,
+                                std::size_t const depth,
+                                std::size_t const cumulative) const noexcept {
+    PSTORE_ASSERT (num_changed > 0U && num_changed <= num_children && num_children <= hash_size);
+    PSTORE_ASSERT (depth > 0U && cumulative >= num_changed);
+    return enabled && depth <= max_chain &&
+           branch_delta::size_bytes (num_changed) * 100U <=
+             branch::size_bytes (num_children) * max_size_percent &&
+           cumulative * 100U <= num_children * max_cumulative_percent;
   }
 
   //*  _                     _          _     _ _         *

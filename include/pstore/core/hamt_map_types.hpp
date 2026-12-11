@@ -21,6 +21,7 @@
 
 // standard library
 #include <stack>
+#include <unordered_map>
 
 // 3rd party
 #include "peejay/arrayvec.hpp"
@@ -299,6 +300,66 @@ namespace pstore {
       };
 
       using parent_stack = std::stack<parent_type, peejay::arrayvec<parent_type, max_tree_depth>>;
+
+      //*     _     _ _                      _ _          *
+      //*  __| |___| | |_ __ _   _ __  ___| (_)__ _  _   *
+      //* / _` / -_) |  _/ _` | | '_ \/ _ \ | / _| || |  *
+      //* \__,_\___|_|\__\__,_| | .__/\___/_|_\__|\_, |  *
+      //*                       |_|               |__/   *
+      /// Decides whether a modified branch is written to the store as a branch_delta relative
+      /// to the record from which it was copied, or as a full branch record.
+      struct delta_policy {
+        /// If false, every branch is written as a full record.
+        bool enabled = false;
+        /// The longest permitted chain of deltas leading to a full record. Bounds the number of
+        /// records read to materialise a branch.
+        std::uint16_t max_chain = 8;
+        /// A delta is written only if its size is no more than this percentage of the size of
+        /// the equivalent full record.
+        unsigned max_size_percent = 50;
+        /// A delta is written only if the total number of values carried by the chain
+        /// (including the new delta) is no more than this percentage of the branch's number of
+        /// children. Beyond this point, materialising the branch reads more than a full record
+        /// would.
+        unsigned max_cumulative_percent = 50;
+
+        /// Returns true if a branch should be written as a delta.
+        ///
+        /// \param num_children  The number of children in the branch being written.
+        /// \param num_changed  The number of values that the delta would carry.
+        /// \param depth  The chain depth of the delta (1 if its parent is a full record).
+        /// \param cumulative  The number of values carried by the chain including this delta.
+        [[nodiscard]] bool use_delta (std::size_t num_children, std::size_t num_changed,
+                                      std::size_t depth, std::size_t cumulative) const noexcept;
+      };
+
+      //*  _                     _                 _      _          *
+      //* | |__ _ _ __ _ _ _  __| |_    ___ _ _ __(_)__ _(_)_ _  ___ *
+      //* | '_ \ '_/ _` | ' \/ _| ' \  / _ \ '_/ _` / _` | | ' \(_-< *
+      //* |_.__/_| \__,_|_||_\__|_||_| \___/_| \__, \__, |_|_||_/__/ *
+      //*                                      |___/|___/            *
+      /// Records the in-store record from which each heap branch was copied. When the heap
+      /// branch is flushed, this is the record against which a delta may be written.
+      class branch_origins {
+      public:
+        /// Records that heap branch \p b is a copy of the store record \p origin.
+        void record (branch const * const b, index_pointer const origin) {
+          PSTORE_ASSERT (origin.is_branch () && origin.is_address ());
+          map_.insert_or_assign (b, origin);
+        }
+        /// Returns the store record from which \p b was copied or an empty index_pointer if
+        /// \p b was not copied from the store.
+        [[nodiscard]] index_pointer find (branch const * const b) const noexcept {
+          auto const pos = map_.find (b);
+          return pos == map_.end () ? index_pointer{} : pos->second;
+        }
+        void clear () noexcept { map_.clear (); }
+        [[nodiscard]] bool empty () const noexcept { return map_.empty (); }
+        [[nodiscard]] std::size_t size () const noexcept { return map_.size (); }
+
+      private:
+        std::unordered_map<branch const *, index_pointer> map_;
+      };
 
       //*  _ _                                  _      *
       //* | (_)_ _  ___ __ _ _ _   _ _  ___  __| |___  *
@@ -678,8 +739,17 @@ namespace pstore {
         void insert_child (hash_type const hash, index_pointer const leaf,
                            gsl::not_null<parent_stack *> parents);
 
-        /// Write an internal node and its children into a store.
+        /// Write an internal node and its children into a store. Every branch is written as a
+        /// full record.
         address flush (transaction_base & transaction, unsigned shifts);
+
+        /// Write an internal node and its children into a store. A heap branch that was copied
+        /// from a store record (according to \p origins) may be written as a branch_delta
+        /// relative to that record if \p policy allows it.
+        ///
+        /// \returns The tagged store address of the written record.
+        address flush (transaction_base & transaction, unsigned shifts, delta_policy const & policy,
+                       branch_origins const & origins);
 
 
         index_pointer const & operator[] (std::size_t const i) const {
@@ -727,6 +797,18 @@ namespace pstore {
         /// Appends the internal node (which refers to a node in heap memory) to the
         /// store. Returns a new (in-store) internal store address.
         address store_node (transaction_base & transaction) const;
+
+        /// The implementation of flush(). If \p policy and \p origins are null, every branch
+        /// is written as a full record.
+        address flush_impl (transaction_base & transaction, unsigned shifts,
+                            delta_policy const * policy, branch_origins const * origins);
+
+        /// Writes this branch (whose children have all been flushed) as a branch_delta relative
+        /// to \p origin if \p policy allows it, otherwise as a full record.
+        ///
+        /// \returns The tagged store address of the record.
+        address store_delta_or_full (transaction_base & transaction, delta_policy const & policy,
+                                     index_pointer origin) const;
 
         using signature_type = std::array<std::uint8_t, 8>;
         static signature_type const node_signature_;

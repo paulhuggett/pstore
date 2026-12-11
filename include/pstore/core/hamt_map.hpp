@@ -225,6 +225,13 @@ namespace pstore {
       /// \returns The address of the index root node.
       typed_address<header_block> flush (transaction_base & transaction, unsigned generation);
 
+      /// Sets the policy that decides whether flush() writes modified branches as deltas.
+      /// Delta writing is disabled by default. Branches modified before the policy is enabled
+      /// are always written as full records.
+      void set_delta_policy (details::delta_policy const & policy) { policy_ = policy; }
+      /// Returns the policy that decides whether flush() writes modified branches as deltas.
+      details::delta_policy const & get_delta_policy () const noexcept { return policy_; }
+
       /// \name Accessors
       /// Provide access to index internals.
       ///@{
@@ -254,6 +261,7 @@ namespace pstore {
           this->clear (root_, 0 /*shifts*/);
           root_.clear ();
         }
+        origins_.clear ();
       }
 
       /// Read a key from a store.
@@ -351,6 +359,22 @@ namespace pstore {
         chunked_sequence<branch, branches_per_chunk, branch::size_bytes (details::hash_size)>;
       std::unique_ptr<branch_container> internals_container_ =
         std::make_unique<branch_container> ();
+
+      /// Returns a writable (heap) instance of the branch \p b which is referenced by \p node.
+      /// If \p node is in the store, a copy is made and, if delta writing is enabled, \p node is
+      /// recorded as the copy's origin.
+      branch * make_writable (index_pointer const node, branch const & b) {
+        branch * const result = branch::make_writable (internals_container_.get (), node, b);
+        if (policy_.enabled && node.is_address ()) {
+          origins_.record (result, node);
+        }
+        return result;
+      }
+
+      /// Decides whether modified branches are written as deltas.
+      details::delta_policy policy_;
+      /// The store record from which each heap branch was copied.
+      details::branch_origins origins_;
 
       unsigned revision_;
       index_pointer root_;
@@ -800,7 +824,7 @@ namespace pstore {
       // If this slot isn't used, then ensure the node is on the heap, write the new leaf node
       // and point to it.
       if (index == details::not_found) {
-        branch * const inode = branch::make_writable (internals_container_.get (), node, *b);
+        branch * const inode = this->make_writable (node, *b);
         inode->insert_child (hash, index_pointer{this->store_leaf (transaction, value, parents)},
                              parents);
         return {index_pointer{inode}, false};
@@ -817,7 +841,7 @@ namespace pstore {
       // to be heap-allocated and the child reference updated. The original child pointer may
       // also need to be freed.
       if (new_child != child_slot) {
-        branch * const wb = branch::make_writable (internals_container_.get (), node, *b);
+        branch * const wb = this->make_writable (node, *b);
 
         // Release a previous heap-allocated instance.
         index_pointer & child = (*wb)[index];
@@ -1014,7 +1038,7 @@ namespace pstore {
       // the tree.
       if (!root_.is_address ()) {
         PSTORE_ASSERT (root_.is_branch ());
-        root_ = root_.untag<branch *> ()->flush (transaction, 0 /*shifts*/);
+        root_ = root_.untag<branch *> ()->flush (transaction, 0 /*shifts*/, policy_, origins_);
         PSTORE_ASSERT (root_.is_address ());
         // Don't delete the branch node here. They are owned by internals_container_. If
         // this ever changes, then use something like 'delete internal' here.
@@ -1025,6 +1049,7 @@ namespace pstore {
 
       // Release all of the in-heap internal nodes that we have now flushed.
       internals_container_->clear ();
+      origins_.clear ();
 
       // Update the revision number into which the index will be flushed.
       revision_ = generation;

@@ -24,12 +24,14 @@
 // Standard library includes
 #include <cstring>
 #include <map>
+#include <set>
 #include <vector>
 
 // 3rd party includes
 #include <gtest/gtest.h>
 
 // pstore includes
+#include "pstore/core/diff.hpp"
 #include "pstore/core/transaction.hpp"
 
 // local includes
@@ -509,3 +511,281 @@ TEST_F (BranchDelta, BadSignature) {
   check_corrupt (delta);
 }
 #endif // PSTORE_SIGNATURE_CHECKS_ENABLED
+
+//*     _     _ _                      _ _          *
+//*  __| |___| | |_ __ _   _ __  ___| (_)__ _  _   *
+//* / _` / -_) |  _/ _` | | '_ \/ _ \ | / _| || |  *
+//* \__,_\___|_|\__\__,_| | .__/\___/_|_\__|\_, |  *
+//*                       |_|               |__/   *
+
+using pstore::index::details::delta_policy;
+
+namespace {
+
+  delta_policy enabled_policy () {
+    delta_policy p;
+    p.enabled = true;
+    return p;
+  }
+
+} // end anonymous namespace
+
+TEST (DeltaPolicy, DisabledNeverUsesDelta) {
+  EXPECT_FALSE (delta_policy{}.use_delta (64U, 1U, 1U, 1U));
+}
+
+TEST (DeltaPolicy, WideBranchWithOneChange) {
+  EXPECT_TRUE (enabled_policy ().use_delta (64U, 1U, 1U, 1U));
+}
+
+TEST (DeltaPolicy, NarrowBranchIsWrittenInFull) {
+  // A one-value delta (48 bytes) is bigger than a full two-child branch (32 bytes).
+  EXPECT_FALSE (enabled_policy ().use_delta (2U, 1U, 1U, 1U));
+}
+
+TEST (DeltaPolicy, ChainLimit) {
+  delta_policy p = enabled_policy ();
+  p.max_chain = 4U;
+  EXPECT_TRUE (p.use_delta (64U, 1U, 4U, 4U));
+  EXPECT_FALSE (p.use_delta (64U, 1U, 5U, 5U));
+}
+
+TEST (DeltaPolicy, SizeLimit) {
+  // A full 64-child branch is 528 bytes; 50% of that is 264 bytes which allows a delta carrying
+  // (264 - 40) / 8 = 28 values.
+  delta_policy const p = enabled_policy ();
+  EXPECT_TRUE (p.use_delta (64U, 28U, 1U, 28U));
+  EXPECT_FALSE (p.use_delta (64U, 29U, 1U, 29U));
+}
+
+TEST (DeltaPolicy, CumulativeLimit) {
+  // 50% of 64 children allows the chain to carry 32 values.
+  delta_policy const p = enabled_policy ();
+  EXPECT_TRUE (p.use_delta (64U, 1U, 2U, 32U));
+  EXPECT_FALSE (p.use_delta (64U, 1U, 2U, 33U));
+}
+
+namespace {
+
+  // A hash function for keys of the form "k<N>": the hash is N. Keys k0 to k63 therefore occupy
+  // the corresponding slots of the root branch.
+  struct numeric_hash {
+    std::uint64_t operator() (std::string const & key) const {
+      PSTORE_ASSERT (key.size () > 1U && key[0] == 'k');
+      return std::stoull (key.substr (1));
+    }
+  };
+
+  using numeric_trie =
+    pstore::index::hamt_map<std::string, std::string, numeric_hash, std::equal_to<std::string>>;
+  using header_address = pstore::typed_address<pstore::index::header_block>;
+  using contents = std::map<std::string, std::string>;
+
+  class DeltaWriting : public BranchDelta {
+  protected:
+    /// Commits a revision in which \p kvs are inserted (or assigned) to the index at \p prev.
+    header_address commit (header_address prev, contents const & kvs,
+                           delta_policy const & policy = enabled_policy ());
+
+    /// Returns keys k<first> to k<last - 1>, each with value "v1".
+    static contents keys (unsigned first, unsigned last);
+
+    index_pointer root_of (header_address const h) const {
+      return index_pointer{db_.getro (h)->root};
+    }
+    std::shared_ptr<branch_delta const> delta_of (index_pointer const node) const {
+      return branch_delta::read (db_, node.untag_address<branch_delta> ());
+    }
+    void check_contents (header_address h, contents const & expected) const;
+  };
+
+  // commit
+  // ~~~~~~
+  header_address DeltaWriting::commit (header_address const prev, contents const & kvs,
+                                       delta_policy const & policy) {
+    transaction_type t = begin (db_, lock_guard{mutex_});
+    numeric_trie index{db_, prev};
+    index.set_delta_policy (policy);
+    for (auto const & kv : kvs) {
+      index.insert_or_assign (t, kv.first, kv.second);
+    }
+    header_address const result = index.flush (t, db_.get_current_revision ());
+    t.commit ();
+    return result;
+  }
+
+  // keys
+  // ~~~~
+  contents DeltaWriting::keys (unsigned const first, unsigned const last) {
+    contents result;
+    for (auto k = first; k < last; ++k) {
+      result.emplace ("k" + std::to_string (k), "v1");
+    }
+    return result;
+  }
+
+  // check contents
+  // ~~~~~~~~~~~~~~
+  void DeltaWriting::check_contents (header_address const h, contents const & expected) const {
+    numeric_trie const index{db_, h};
+    EXPECT_EQ (index.size (), expected.size ());
+    for (auto const & kv : expected) {
+      auto const it = index.find (db_, kv.first);
+      ASSERT_NE (it, index.cend (db_)) << "key " << kv.first;
+      EXPECT_EQ (it->second, kv.second) << "key " << kv.first;
+    }
+    contents const actual (index.begin (db_), index.end (db_));
+    EXPECT_EQ (actual, expected);
+  }
+
+} // end anonymous namespace
+
+TEST_F (DeltaWriting, OffByDefault) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U), delta_policy{});
+  header_address const h2 = this->commit (h1, keys (40U, 41U), delta_policy{});
+  EXPECT_FALSE (root_of (h2).is_delta ());
+  check_contents (h2, keys (0U, 41U));
+}
+
+TEST_F (DeltaWriting, WideRootIsWrittenAsDelta) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U));
+  // A new branch has no origin so is written in full.
+  EXPECT_FALSE (root_of (h1).is_delta ());
+
+  header_address const h2 = this->commit (h1, keys (40U, 41U));
+  index_pointer const root2 = root_of (h2);
+  ASSERT_TRUE (root2.is_delta ());
+  auto const d = delta_of (root2);
+  EXPECT_EQ (d->parent (), root_of (h1));
+  EXPECT_EQ (d->depth (), 1U);
+  EXPECT_EQ (d->cumulative (), 1U);
+  EXPECT_EQ (d->changed (), hash_type{1} << 40U);
+
+  check_contents (h1, keys (0U, 40U));
+  check_contents (h2, keys (0U, 41U));
+}
+
+TEST_F (DeltaWriting, UpsertReplacesSlot) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U));
+  header_address const h2 = this->commit (h1, contents{{"k5", "v2"}});
+  index_pointer const root2 = root_of (h2);
+  ASSERT_TRUE (root2.is_delta ());
+  EXPECT_EQ (delta_of (root2)->changed (), hash_type{1} << 5U);
+
+  contents expected = keys (0U, 40U);
+  expected["k5"] = "v2";
+  check_contents (h2, expected);
+  check_contents (h1, keys (0U, 40U));
+}
+
+TEST_F (DeltaWriting, ChainIsRebasedAtMaxChain) {
+  delta_policy policy = enabled_policy ();
+  policy.max_chain = 3U;
+
+  std::vector<header_address> revisions{
+    this->commit (header_address::null (), keys (0U, 40U), policy)};
+  for (auto k = 40U; k < 45U; ++k) {
+    revisions.push_back (this->commit (revisions.back (), keys (k, k + 1U), policy));
+  }
+  // Revisions 1-3 extend the chain, revision 4 would exceed max_chain so is written in full,
+  // and revision 5 starts a new chain on top of it.
+  std::vector<unsigned> const expected_depth{0U, 1U, 2U, 3U, 0U, 1U};
+  ASSERT_EQ (revisions.size (), expected_depth.size ());
+  for (auto r = std::size_t{0}; r < revisions.size (); ++r) {
+    index_pointer const root = root_of (revisions[r]);
+    if (expected_depth[r] == 0U) {
+      EXPECT_FALSE (root.is_delta ()) << "revision " << r;
+    } else {
+      ASSERT_TRUE (root.is_delta ()) << "revision " << r;
+      auto const d = delta_of (root);
+      EXPECT_EQ (d->depth (), expected_depth[r]) << "revision " << r;
+      EXPECT_EQ (d->parent (), root_of (revisions[r - 1U])) << "revision " << r;
+    }
+    check_contents (revisions[r], keys (0U, 40U + static_cast<unsigned> (r)));
+  }
+}
+
+TEST_F (DeltaWriting, CumulativeLimitForcesFullRecord) {
+  delta_policy policy = enabled_policy ();
+  policy.max_chain = 100U;
+  // With 41-43 children, 5% allows the chain to carry 2 values.
+  policy.max_cumulative_percent = 5U;
+
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U), policy);
+  header_address const h2 = this->commit (h1, keys (40U, 41U), policy);
+  header_address const h3 = this->commit (h2, keys (41U, 42U), policy);
+  header_address const h4 = this->commit (h3, keys (42U, 43U), policy);
+  ASSERT_TRUE (root_of (h2).is_delta ());
+  ASSERT_TRUE (root_of (h3).is_delta ());
+  EXPECT_EQ (delta_of (root_of (h3))->cumulative (), 2U);
+  EXPECT_FALSE (root_of (h4).is_delta ());
+  check_contents (h4, keys (0U, 43U));
+}
+
+TEST_F (DeltaWriting, NarrowBranchIsWrittenInFull) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 2U));
+  header_address const h2 = this->commit (h1, keys (2U, 3U));
+  EXPECT_FALSE (root_of (h2).is_delta ());
+  check_contents (h2, keys (0U, 3U));
+}
+
+TEST_F (DeltaWriting, NewChildBranchUnderDeltaRoot) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U));
+  // k69 has the same root slot as k5 (69 & 63 == 5) so a new level-one branch replaces the
+  // leaf in slot 5.
+  header_address const h2 = this->commit (h1, contents{{"k69", "v1"}});
+  index_pointer const root2 = root_of (h2);
+  ASSERT_TRUE (root2.is_delta ());
+  EXPECT_EQ (delta_of (root2)->changed (), hash_type{1} << 5U);
+
+  auto const [child, index] = branch::read_node (db_, root2)->lookup (5U);
+  ASSERT_NE (index, pstore::index::details::not_found);
+  EXPECT_TRUE (child.is_branch ());
+  EXPECT_FALSE (child.is_delta ());
+
+  contents expected = keys (0U, 40U);
+  expected["k69"] = "v1";
+  check_contents (h2, expected);
+}
+
+TEST_F (DeltaWriting, DiffSeesOnlyNewLeaves) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U));
+  auto const r1 = db_.get_current_revision ();
+  header_address const h2 = this->commit (h1, keys (40U, 42U));
+  ASSERT_TRUE (root_of (h2).is_delta ());
+
+  numeric_trie const index{db_, h2};
+  std::vector<pstore::address> added;
+  pstore::diff (db_, index, r1, std::back_inserter (added));
+  std::set<std::string> added_keys;
+  for (pstore::address const a : added) {
+    added_keys.insert (index.load_leaf (db_, a).first);
+  }
+  EXPECT_EQ (added_keys, (std::set<std::string>{"k40", "k41"}));
+}
+
+TEST_F (DeltaWriting, TwoFlushesInOneTransaction) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U));
+  header_address h2;
+  index_pointer first_root;
+  {
+    transaction_type t = begin (db_, lock_guard{mutex_});
+    numeric_trie index{db_, h1};
+    index.set_delta_policy (enabled_policy ());
+    index.insert_or_assign (t, "k40"s, "v1"s);
+    index.flush (t, db_.get_current_revision ());
+    first_root = index.root ();
+    index.insert_or_assign (t, "k41"s, "v1"s);
+    h2 = index.flush (t, db_.get_current_revision ());
+    t.commit ();
+  }
+  // The second flush's root is a delta on the first flush's root, written in the same
+  // transaction.
+  index_pointer const root2 = root_of (h2);
+  ASSERT_TRUE (root2.is_delta ());
+  ASSERT_TRUE (first_root.is_delta ());
+  auto const d = delta_of (root2);
+  EXPECT_EQ (d->parent (), first_root);
+  EXPECT_EQ (d->depth (), 2U);
+  check_contents (h2, keys (0U, 42U));
+}
