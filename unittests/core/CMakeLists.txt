@@ -21,6 +21,7 @@ add_pstore_unit_test (
   test_address.cpp
   test_base32.cpp
   test_basic_logger.cpp
+  test_branch_cache.cpp
   test_crc32.cpp
   test_database.cpp
   test_db_archive.cpp

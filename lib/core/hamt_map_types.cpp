@@ -300,12 +300,22 @@ namespace pstore::index::details {
       }
     };
 
-    // Walk the parent chain (newest first) until we reach a full branch record. Termination
-    // is guaranteed because branch_delta::read() checks that each parent is at a lower address
-    // than its child.
+    branch_cache & cache = db.branch_cache ();
+
+    // Walk the parent chain (newest first) until we reach either a full branch record or a delta
+    // whose materialised branch is in the cache. Termination is guaranteed because
+    // branch_delta::read() checks that each parent is at a lower address than its child.
     std::vector<std::shared_ptr<branch_delta const>> chain;
+    std::optional<branch_cache::entry> cached;
     index_pointer base = node;
     while (base.is_delta ()) {
+      if (auto hit = cache.find (base.untag_address<branch_delta> ().to_address ())) {
+        if (chain.empty ()) {
+          return std::move (hit->node); // The requested branch itself was cached.
+        }
+        cached = std::move (hit);
+        break;
+      }
       auto delta = branch_delta::read (db, base.untag_address<branch_delta> ());
       if (!chain.empty ()) {
         branch_delta const & child = *chain.back ();
@@ -317,19 +327,25 @@ namespace pstore::index::details {
       base = delta->parent ();
       chain.push_back (std::move (delta));
     }
-    if (branch_delta const & oldest = *chain.back ();
-        oldest.depth () != 1U || oldest.cumulative () != oldest.size ()) {
+
+    // Check that the oldest delta that we read follows on from its parent: either the cached
+    // delta or a full record.
+    branch_delta const & oldest = *chain.back ();
+    std::size_t const parent_depth = cached ? cached->depth : 0U;
+    std::size_t const parent_cumulative = cached ? cached->cumulative : 0U;
+    if (oldest.depth () != parent_depth + 1U ||
+        oldest.cumulative () != parent_cumulative + oldest.size ()) {
       raise (error_code::index_corrupt, db.path ());
     }
 
-    // Expand the full branch at the base of the chain to one entry per slot.
+    // Expand the branch at the base of the chain to one entry per slot.
     std::array<index_pointer, hash_size> slots{};
     hash_type bitmap = 0;
     {
-      std::shared_ptr<branch const> const full =
-        branch::read_node (db, base.untag_address<branch> ());
-      bitmap = full->get_bitmap ();
-      auto it = full->begin ();
+      std::shared_ptr<branch const> const parent =
+        cached ? std::move (cached->node) : branch::read_node (db, base.untag_address<branch> ());
+      bitmap = parent->get_bitmap ();
+      auto it = parent->begin ();
       for_each_slot (bitmap, [&] (unsigned const slot) { slots[slot] = *(it++); });
     }
 
@@ -354,6 +370,10 @@ namespace pstore::index::details {
     if (!validate_after_load (*result, node.untag_address<branch> ())) {
       raise (error_code::index_corrupt, db.path ());
     }
+    branch_delta const & newest = *chain.front ();
+    cache.insert (node.untag_address<branch_delta> ().to_address (),
+                  branch_cache::entry{result, newest.depth (), newest.cumulative ()},
+                  branch::size_bytes (n));
     return result;
   }
 
@@ -460,10 +480,25 @@ namespace pstore::index::details {
     } else {
       cumulative += num_changed;
       if (policy.use_delta (this->size (), num_changed, depth, cumulative)) {
-        return branch_delta::write (transaction, origin, static_cast<std::uint16_t> (depth),
-                                    static_cast<std::uint32_t> (cumulative), bitmap_, changed,
-                                    gsl::make_span (std::as_const (values).data (),
-                                                    static_cast<std::ptrdiff_t> (num_changed)));
+        auto const d16 = static_cast<std::uint16_t> (depth);
+        auto const c32 = static_cast<std::uint32_t> (cumulative);
+        address const result =
+          branch_delta::write (transaction, origin, d16, c32, bitmap_, changed,
+                               gsl::make_span (std::as_const (values).data (),
+                                               static_cast<std::ptrdiff_t> (num_changed)));
+        // Write-through: this branch is exactly what materialising the new delta would produce,
+        // so cache a copy now. A later transaction that modifies the branch will then find its
+        // origin in the cache. If this transaction is rolled back, database::truncate() discards
+        // the entry.
+        auto const num_children = this->size ();
+        db.branch_cache ().insert (
+          index_pointer{result}.untag_address<branch_delta> ().to_address (),
+          branch_cache::entry{
+            branch::make_shared (
+              bitmap_, gsl::make_span (this->begin (), static_cast<std::ptrdiff_t> (num_children))),
+            d16, c32},
+          branch::size_bytes (num_children));
+        return result;
       }
     }
     return this->store_node (transaction) | branch_bit;

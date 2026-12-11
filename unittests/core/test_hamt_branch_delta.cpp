@@ -789,3 +789,134 @@ TEST_F (DeltaWriting, TwoFlushesInOneTransaction) {
   EXPECT_EQ (d->depth (), 2U);
   check_contents (h2, keys (0U, 42U));
 }
+
+//*  _                          _                      _           *
+//* | |__  _ __ __ _ _ __   ___| |__     ___ __ _  ___| |__   ___  *
+//* | '_ \| '__/ _` | '_ \ / __| '_ \   / __/ _` |/ __| '_ \ / _ \ *
+//* | |_) | | | (_| | | | | (__| | | | | (_| (_| | (__| | | |  __/ *
+//* |_.__/|_|  \__,_|_| |_|\___|_| |_|  \___\__,_|\___|_| |_|\___| *
+//*                                                                *
+
+TEST_F (BranchDelta, MaterialisedDeltaIsCached) {
+  index_pointer d1;
+  {
+    transaction_type t = begin (db_, lock_guard{mutex_});
+    index_pointer const full = write_full (t, slot_map{{1U, new_leaf (t)}});
+    d1 = write_delta (t, full, 1U, 1U, 0b110U, slot_map{{2U, new_leaf (t)}});
+    t.commit ();
+  }
+  auto & cache = db_.branch_cache ();
+  EXPECT_EQ (cache.size (), 0U);
+  auto const first = branch::read_node (db_, d1);
+  EXPECT_EQ (cache.size (), 1U);
+  auto const second = branch::read_node (db_, d1);
+  EXPECT_EQ (first, second) << "Expected the second read to return the cached branch";
+}
+
+TEST_F (BranchDelta, ChainWalkStopsAtCachedAncestor) {
+  std::vector<index_pointer> leaves;
+  index_pointer d1;
+  index_pointer d2;
+  {
+    transaction_type t = begin (db_, lock_guard{mutex_});
+    for (auto ctr = 0; ctr < 3; ++ctr) {
+      leaves.push_back (new_leaf (t));
+    }
+    index_pointer const full = write_full (t, slot_map{{1U, leaves[0]}});
+    d1 = write_delta (t, full, 1U, 1U, 0b110U, slot_map{{2U, leaves[1]}});
+    d2 = write_delta (t, d1, 2U, 2U, 0b1110U, slot_map{{3U, leaves[2]}});
+    t.commit ();
+  }
+  auto & cache = db_.branch_cache ();
+  branch::read_node (db_, d1); // Caches d1.
+  auto const hits = cache.stats ().hits;
+  check_branch (*branch::read_node (db_, d2),
+                slot_map{{1U, leaves[0]}, {2U, leaves[1]}, {3U, leaves[2]}});
+  EXPECT_EQ (cache.stats ().hits, hits + 1U) << "Expected the walk from d2 to stop at d1";
+}
+
+TEST_F (BranchDelta, ChainIsCheckedAgainstCachedAncestor) {
+  index_pointer d1;
+  index_pointer d2;
+  {
+    transaction_type t = begin (db_, lock_guard{mutex_});
+    index_pointer const full = write_full (t, slot_map{{1U, new_leaf (t)}});
+    d1 = write_delta (t, full, 1U, 1U, 0b110U, slot_map{{2U, new_leaf (t)}});
+    // Depth should be 2.
+    d2 = write_delta (t, d1, 3U, 2U, 0b1110U, slot_map{{3U, new_leaf (t)}});
+    t.commit ();
+  }
+  branch::read_node (db_, d1); // Caches d1.
+  check_corrupt (d2);
+}
+
+TEST_F (DeltaWriting, FlushWritesThroughToCache) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U));
+  header_address const h2 = this->commit (h1, keys (40U, 41U));
+  index_pointer const root2 = root_of (h2);
+  ASSERT_TRUE (root2.is_delta ());
+
+  // The new root was cached by flush() before anything read it.
+  auto const hit = db_.branch_cache ().find (root2.untag_address<branch_delta> ().to_address ());
+  ASSERT_TRUE (hit.has_value ());
+  EXPECT_EQ (hit->depth, 1U);
+  EXPECT_EQ (hit->cumulative, 1U);
+  EXPECT_EQ (hit->node->size (), 41U);
+  EXPECT_EQ (branch::read_node (db_, root2), hit->node);
+  check_contents (h2, keys (0U, 41U));
+}
+
+TEST_F (DeltaWriting, NextTransactionFindsOriginInCache) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U));
+  header_address const h2 = this->commit (h1, keys (40U, 41U));
+  ASSERT_TRUE (root_of (h2).is_delta ());
+
+  auto const before = db_.branch_cache ().stats ();
+  header_address const h3 = this->commit (h2, keys (41U, 42U));
+  auto const after = db_.branch_cache ().stats ();
+  ASSERT_TRUE (root_of (h3).is_delta ());
+  EXPECT_GT (after.hits, before.hits);
+  EXPECT_EQ (after.misses, before.misses) << "Expected no delta to be materialised from the store";
+  check_contents (h3, keys (0U, 42U));
+}
+
+TEST_F (DeltaWriting, RollbackDiscardsWriteThrough) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U));
+  header_address const h2 = this->commit (h1, keys (40U, 41U));
+  pstore::address const committed = root_of (h2).untag_address<branch_delta> ().to_address ();
+  auto & cache = db_.branch_cache ();
+  ASSERT_TRUE (cache.find (committed).has_value ());
+
+  pstore::address uncommitted;
+  {
+    transaction_type t = begin (db_, lock_guard{mutex_});
+    numeric_trie index{db_, h2};
+    index.set_delta_policy (enabled_policy ());
+    index.insert_or_assign (t, "k41"s, "v1"s);
+    index.flush (t, db_.get_current_revision ());
+    ASSERT_TRUE (index.root ().is_delta ());
+    uncommitted = index.root ().untag_address<branch_delta> ().to_address ();
+    ASSERT_TRUE (cache.find (uncommitted).has_value ());
+    // The transaction is rolled back when it goes out of scope.
+  }
+  EXPECT_FALSE (cache.find (uncommitted).has_value ());
+  EXPECT_TRUE (cache.find (committed).has_value ());
+
+  header_address const h3 = this->commit (h2, contents{{"k42", "v2"}});
+  contents expected = keys (0U, 41U);
+  expected["k42"] = "v2";
+  check_contents (h3, expected);
+}
+
+TEST_F (DeltaWriting, WorksWithCachingDisabled) {
+  db_.branch_cache ().set_capacity (0U);
+  std::vector<header_address> revisions{this->commit (header_address::null (), keys (0U, 40U))};
+  for (auto k = 40U; k < 45U; ++k) {
+    revisions.push_back (this->commit (revisions.back (), keys (k, k + 1U)));
+  }
+  EXPECT_EQ (delta_of (root_of (revisions.back ()))->depth (), 5U);
+  for (auto r = std::size_t{0}; r < revisions.size (); ++r) {
+    check_contents (revisions[r], keys (0U, 40U + static_cast<unsigned> (r)));
+  }
+  EXPECT_EQ (db_.branch_cache ().size (), 0U);
+}

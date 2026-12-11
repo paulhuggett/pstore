@@ -21,6 +21,7 @@
 #include <mutex>
 
 #include "pstore/adt/sstring_view.hpp"
+#include "pstore/core/branch_cache.hpp"
 #include "pstore/core/file_header.hpp"
 #include "pstore/core/hamt_map_fwd.hpp"
 #include "pstore/core/storage.hpp"
@@ -392,6 +393,9 @@ namespace pstore {
     }
     std::shared_ptr<trailer const> get_footer () const { return this->getro (this->footer_pos ()); }
 
+    /// Returns the cache of index branches materialised from branch_delta records.
+    index::details::branch_cache & branch_cache () const noexcept { return branch_cache_; }
+
   private:
     class storage storage_;
     std::shared_ptr<header> header_;
@@ -447,6 +451,9 @@ namespace pstore {
     mutable std::array<std::shared_ptr<index::index_base>,
                        static_cast<unsigned> (trailer::indices::last)>
       indices_;
+    /// Index branches materialised from branch_delta records. These are shared by every index
+    /// object and revision so they live here rather than in the indices.
+    mutable index::details::branch_cache branch_cache_;
     std::string sync_name_;
     static constexpr auto const sync_name_length = std::size_t{20};
 

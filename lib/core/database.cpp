@@ -468,6 +468,10 @@ namespace pstore {
     }
     modified_ = true;
 
+    // The address space beyond 'size' may be reused, so any cached branches built from records
+    // there are no longer valid.
+    branch_cache_.erase_from (address{size});
+
     // Adjust the memory mapped space if necessary.
     storage_.map_bytes (size_.logical_size (), size);
 
