@@ -345,11 +345,16 @@ TEST_F (BranchDelta, IndexWithDeltaRoot) {
     index_pointer const delta = write_delta (
       t, root1, 1U, static_cast<std::uint32_t> (changed.size ()), b2->get_bitmap (), changed);
 
-    auto [header, addr] = t.alloc_rw<header_block> ();
-    header->signature = {{'I', 'n', 'd', 'x', 'H', 'e', 'd', 'r'}};
-    header->size = 4U;
-    header->root = delta.to_address ();
-    h3 = addr;
+    {
+      // The writable pointer must be released before the transaction is committed: if the
+      // allocation spans a region boundary, its contents are copied to the store only when
+      // the pointer is destroyed.
+      auto [header, addr] = t.alloc_rw<header_block> ();
+      header->signature = {{'I', 'n', 'd', 'x', 'H', 'e', 'd', 'r'}};
+      header->size = 4U;
+      header->root = delta.to_address ();
+      h3 = addr;
+    }
     t.commit ();
   }
 
