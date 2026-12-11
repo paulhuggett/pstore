@@ -26,6 +26,7 @@ add_pstore_unit_test (
   test_db_archive.cpp
   test_diff.cpp
   test_generation_iterator.cpp
+  test_hamt_branch_delta.cpp
   test_hamt_map.cpp
   test_hamt_set.cpp
   test_indirect_string.cpp
