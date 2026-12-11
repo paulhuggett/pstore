@@ -1,0 +1,5 @@
+name,branching-factor,mean-leaf-depth,max-depth,size,full-branches,delta-branches,mean-chain,max-chain,branch-bytes
+write,4.66667,2.33333,3,12,3,0,0,0,160
+name,branching-factor,mean-leaf-depth,max-depth,size,full-branches,delta-branches,mean-chain,max-chain,branch-bytes
+write,5.33333,2.35714,3,14,2,1,2,2,120
+v1v12v13v14

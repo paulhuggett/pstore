@@ -528,10 +528,20 @@ namespace {
     return p;
   }
 
+  delta_policy disabled_policy () {
+    delta_policy p;
+    p.enabled = false;
+    return p;
+  }
+
 } // end anonymous namespace
 
+TEST (DeltaPolicy, EnabledByDefault) {
+  EXPECT_TRUE (delta_policy{}.enabled);
+}
+
 TEST (DeltaPolicy, DisabledNeverUsesDelta) {
-  EXPECT_FALSE (delta_policy{}.use_delta (64U, 1U, 1U, 1U));
+  EXPECT_FALSE (disabled_policy ().use_delta (64U, 1U, 1U, 1U));
 }
 
 TEST (DeltaPolicy, WideBranchWithOneChange) {
@@ -640,9 +650,10 @@ namespace {
 
 } // end anonymous namespace
 
-TEST_F (DeltaWriting, OffByDefault) {
-  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U), delta_policy{});
-  header_address const h2 = this->commit (h1, keys (40U, 41U), delta_policy{});
+TEST_F (DeltaWriting, DisabledPolicyWritesFullRecords) {
+  header_address const h1 =
+    this->commit (header_address::null (), keys (0U, 40U), disabled_policy ());
+  header_address const h2 = this->commit (h1, keys (40U, 41U), disabled_policy ());
   EXPECT_FALSE (root_of (h2).is_delta ());
   check_contents (h2, keys (0U, 41U));
 }
@@ -762,6 +773,31 @@ TEST_F (DeltaWriting, DiffSeesOnlyNewLeaves) {
     added_keys.insert (index.load_leaf (db_, a).first);
   }
   EXPECT_EQ (added_keys, (std::set<std::string>{"k40", "k41"}));
+}
+
+TEST_F (DeltaWriting, IndexTakesPolicyFromDatabase) {
+  header_address const h1 = this->commit (header_address::null (), keys (0U, 40U));
+  EXPECT_TRUE (numeric_trie (db_, h1).get_delta_policy ().enabled);
+
+  // Inserts one key using an index that takes its policy from the database.
+  auto const insert_one = [this] (header_address const prev, std::string const & key) {
+    transaction_type t = begin (db_, lock_guard{mutex_});
+    numeric_trie index{db_, prev};
+    EXPECT_EQ (index.get_delta_policy ().enabled, db_.get_delta_policy ().enabled);
+    index.insert_or_assign (t, key, std::string{"v1"});
+    header_address const result = index.flush (t, db_.get_current_revision ());
+    t.commit ();
+    return result;
+  };
+
+  db_.set_delta_policy (disabled_policy ());
+  header_address const h2 = insert_one (h1, "k40");
+  EXPECT_FALSE (root_of (h2).is_delta ());
+
+  db_.set_delta_policy (enabled_policy ());
+  header_address const h3 = insert_one (h2, "k41");
+  EXPECT_TRUE (root_of (h3).is_delta ());
+  check_contents (h3, keys (0U, 42U));
 }
 
 TEST_F (DeltaWriting, TwoFlushesInOneTransaction) {

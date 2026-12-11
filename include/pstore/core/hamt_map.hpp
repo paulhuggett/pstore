@@ -226,8 +226,8 @@ namespace pstore {
       typed_address<header_block> flush (transaction_base & transaction, unsigned generation);
 
       /// Sets the policy that decides whether flush() writes modified branches as deltas.
-      /// Delta writing is disabled by default. Branches modified before the policy is enabled
-      /// are always written as full records.
+      /// The initial policy is the database's (see database::get_delta_policy()). Branches
+      /// modified while the policy is disabled are always written as full records.
       void set_delta_policy (details::delta_policy const & policy) { policy_ = policy; }
       /// Returns the policy that decides whether flush() writes modified branches as deltas.
       details::delta_policy const & get_delta_policy () const noexcept { return policy_; }
@@ -646,7 +646,8 @@ namespace pstore {
                                                             typed_address<header_block> const pos,
                                                             Hash const & hash,
                                                             KeyEqual const & equal)
-            : revision_{db.get_current_revision ()}
+            : policy_{db.get_delta_policy ()}
+            , revision_{db.get_current_revision ()}
             , hash_{hash}
             , equal_{equal} {
 

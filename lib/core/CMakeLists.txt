@@ -81,7 +81,7 @@ list (APPEND PSTORE_SRC errno_exception.cpp)
 #
 # Index #
 #
-list (APPEND pstore_core_includes branch_cache.hpp hamt_map.hpp hamt_map_fwd.hpp
+list (APPEND pstore_core_includes branch_cache.hpp delta_policy.hpp hamt_map.hpp hamt_map_fwd.hpp
       hamt_map_types.hpp hamt_set.hpp
 )
 list (APPEND PSTORE_SRC branch_cache.cpp hamt_map_types.cpp)

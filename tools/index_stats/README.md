@@ -4,10 +4,8 @@ This tool is used to dump (as [comma-separated-values](https://en.wikipedia.org/
 
 Example output:
 
-    name,branching-factor,mean-leaf-depth,max-depth,size
-    compilation,6.25263,3.124,5,500
-    fragment,4.1554,5.79871,10,25050000
-    name,4.16371,5.79568,8,25050501
+    name,branching-factor,mean-leaf-depth,max-depth,size,full-branches,delta-branches,mean-chain,max-chain,branch-bytes
+    write,5.33333,2.35714,3,14,2,1,2,2,120
 
 For each index it computes the following:
 
@@ -17,3 +15,8 @@ For each index it computes the following:
 | Mean Leaf Depth | The mean number of nodes that must be visited when locating a specific key. Smaller numbers indicate a shorter average search path.
 | Max Depth       | The maximum number of nodes that must be visited when locating a specific key. Together with the mean depth, this conveys an impression of how well balanced the tree is. This value should not be too much greater than the mean leaf depth.
 | Size            | The number of leaves in the index. |
+| Full Branches   | The number of branches that are stored as complete records. |
+| Delta Branches  | The number of branches that are stored as a set of changes (a “delta”) to an earlier record of the same branch. |
+| Mean Chain      | The mean number of delta records that must be read, in addition to a full record, to construct a delta branch. Zero if there are no delta branches. |
+| Max Chain       | The longest chain of delta records behind any delta branch. |
+| Branch Bytes    | The number of bytes occupied by the branch records (full and delta) that make up the index. The earlier records that a delta refers to are not counted. |

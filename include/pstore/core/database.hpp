@@ -22,6 +22,7 @@
 
 #include "pstore/adt/sstring_view.hpp"
 #include "pstore/core/branch_cache.hpp"
+#include "pstore/core/delta_policy.hpp"
 #include "pstore/core/file_header.hpp"
 #include "pstore/core/hamt_map_fwd.hpp"
 #include "pstore/core/storage.hpp"
@@ -396,6 +397,17 @@ namespace pstore {
     /// Returns the cache of index branches materialised from branch_delta records.
     index::details::branch_cache & branch_cache () const noexcept { return branch_cache_; }
 
+    /// Sets the policy that decides whether an index writes modified branches as deltas. An
+    /// index takes its policy from the database when the index is loaded or created, so this
+    /// does not affect indices that are already loaded.
+    void set_delta_policy (index::details::delta_policy const & policy) noexcept {
+      delta_policy_ = policy;
+    }
+    /// Returns the policy with which newly loaded or created indices start.
+    index::details::delta_policy const & get_delta_policy () const noexcept {
+      return delta_policy_;
+    }
+
   private:
     class storage storage_;
     std::shared_ptr<header> header_;
@@ -454,6 +466,7 @@ namespace pstore {
     /// Index branches materialised from branch_delta records. These are shared by every index
     /// object and revision so they live here rather than in the indices.
     mutable index::details::branch_cache branch_cache_;
+    index::details::delta_policy delta_policy_;
     std::string sync_name_;
     static constexpr auto const sync_name_length = std::size_t{20};
 

@@ -35,6 +35,7 @@ using pstore::database;
 // Here it is justified because the tool's purpose is to poke about inside the index
 // internals!
 using pstore::index::details::branch;
+using pstore::index::details::branch_delta;
 using pstore::index::details::depth_is_branch;
 using pstore::index::details::hash_index_bits;
 using pstore::index::details::index_pointer;
@@ -56,7 +57,28 @@ namespace {
   };
   char const * node_type_name<linear_node>::name = "linear";
 
+  /// Returns the graph identifier of an intermediate node.
+  template <typename NodeType>
+  std::string node_id (pstore::database const & /*db*/, std::ostream & /*os*/,
+                       index_pointer const node) {
+    return node_type_name<NodeType>::name + std::to_string (node.to_address ().absolute ());
+  }
 
+  /// Returns the graph identifier of a branch. A branch that is stored as a branch_delta is
+  /// drawn dashed and labelled with the number of values it carries and its chain depth.
+  template <>
+  std::string node_id<branch> (pstore::database const & db, std::ostream & os,
+                               index_pointer const node) {
+    if (!node.is_delta ()) {
+      return node_type_name<branch>::name + std::to_string (node.to_address ().absolute ());
+    }
+    auto const addr = node.untag_address<branch_delta> ();
+    auto const delta = branch_delta::read (db, addr);
+    auto id = "delta" + std::to_string (addr.to_address ().absolute ());
+    os << id << " [style=dashed label=\"" << id << "\\n+" << delta->size () << " depth "
+       << delta->depth () << "\"]\n";
+    return id;
+  }
 
   std::string escape (std::string const & str) {
     std::string result;
@@ -113,8 +135,7 @@ namespace {
   std::string dump_intermediate (pstore::database const & db, IndexType const & index,
                                  std::ostream & os, index_pointer node, unsigned shifts) {
     PSTORE_ASSERT (!node.is_heap ());
-    auto const this_id =
-      node_type_name<NodeType>::name + std::to_string (node.to_address ().absolute ());
+    auto const this_id = node_id<NodeType> (db, os, node);
 
     std::shared_ptr<void const> store_ptr;
     NodeType const * ptr = nullptr;
