@@ -23,6 +23,7 @@
 
 // Standard library includes
 #include <cstring>
+#include <functional>
 #include <map>
 #include <set>
 #include <vector>
@@ -89,8 +90,8 @@ namespace {
 
   hash_type bitmap_of (slot_map const & slots) noexcept {
     auto result = hash_type{0};
-    for (auto const & kvp : slots) {
-      result |= hash_type{1} << kvp.first;
+    for (auto const & [slot, value] : slots) {
+      result |= hash_type{1} << slot;
     }
     return result;
   }
@@ -153,8 +154,8 @@ namespace {
                                           hash_type const bitmap, slot_map const & changed) {
     std::vector<index_pointer> values;
     values.reserve (changed.size ());
-    for (auto const & kvp : changed) {
-      values.push_back (kvp.second);
+    for (auto const & [slot, value] : changed) {
+      values.push_back (value);
     }
     return index_pointer{
       branch_delta::write (t, parent, depth, cumulative, bitmap, bitmap_of (changed),
@@ -176,8 +177,8 @@ namespace {
   void BranchDelta::check_branch (branch const & b, slot_map const & expected) {
     EXPECT_EQ (b.get_bitmap (), bitmap_of (expected));
     std::vector<std::uint64_t> expected_children;
-    for (auto const & kvp : expected) {
-      expected_children.push_back (kvp.second.to_address ().absolute ());
+    for (auto const & [slot, value] : expected) {
+      expected_children.push_back (value.to_address ().absolute ());
     }
     std::vector<std::uint64_t> actual_children;
     for (index_pointer const & child : b) {
@@ -231,8 +232,8 @@ TEST_F (BranchDelta, SingleDeltaReplacesAndAdds) {
   ASSERT_TRUE (delta.is_delta ());
 
   slot_map expected = base;
-  for (auto const & kvp : changed) {
-    expected[kvp.first] = kvp.second;
+  for (auto const & [slot, value] : changed) {
+    expected[slot] = value;
   }
 
   auto const [owner, b] = branch::get_node (db_, delta);
@@ -274,7 +275,7 @@ namespace {
   // A hash function with a hard-wired map from key to hash value.
   class hash_function {
   public:
-    using map = std::map<std::string, std::uint64_t>;
+    using map = std::map<std::string, std::uint64_t, std::less<>>;
     explicit hash_function (map const & m)
             : map_{m} {}
     std::uint64_t operator() (std::string const & str) const {
@@ -361,14 +362,14 @@ TEST_F (BranchDelta, IndexWithDeltaRoot) {
   test_trie const index{db_, h3, hash};
   ASSERT_TRUE (index.root ().is_delta ());
 
-  std::map<std::string, std::string> const expected{
-    {"a", "a2"}, {"b", "b1"}, {"c", "c2"}, {"d", "d2"}};
-  for (auto const & kvp : expected) {
-    auto const it = index.find (db_, kvp.first);
-    ASSERT_NE (it, index.cend (db_)) << "key " << kvp.first;
-    EXPECT_EQ (it->second, kvp.second);
+  using string_map = std::map<std::string, std::string, std::less<>>;
+  string_map const expected{{"a", "a2"}, {"b", "b1"}, {"c", "c2"}, {"d", "d2"}};
+  for (auto const & [key, value] : expected) {
+    auto const it = index.find (db_, key);
+    ASSERT_NE (it, index.cend (db_)) << "key " << key;
+    EXPECT_EQ (it->second, value);
   }
-  std::map<std::string, std::string> const actual (index.begin (db_), index.end (db_));
+  string_map const actual (index.begin (db_), index.end (db_));
   EXPECT_EQ (actual, expected);
 }
 
@@ -594,7 +595,7 @@ namespace {
   using numeric_trie =
     pstore::index::hamt_map<std::string, std::string, numeric_hash, std::equal_to<std::string>>;
   using header_address = pstore::typed_address<pstore::index::header_block>;
-  using contents = std::map<std::string, std::string>;
+  using contents = std::map<std::string, std::string, std::less<>>;
 
   class DeltaWriting : public BranchDelta {
   protected:
@@ -621,8 +622,8 @@ namespace {
     transaction_type t = begin (db_, lock_guard{mutex_});
     numeric_trie index{db_, prev};
     index.set_delta_policy (policy);
-    for (auto const & kv : kvs) {
-      index.insert_or_assign (t, kv.first, kv.second);
+    for (auto const & [key, value] : kvs) {
+      index.insert_or_assign (t, key, value);
     }
     header_address const result = index.flush (t, db_.get_current_revision ());
     t.commit ();
@@ -634,7 +635,7 @@ namespace {
   contents DeltaWriting::keys (unsigned const first, unsigned const last) {
     contents result;
     for (auto k = first; k < last; ++k) {
-      result.emplace ("k" + std::to_string (k), "v1");
+      result.try_emplace ("k" + std::to_string (k), "v1");
     }
     return result;
   }
@@ -644,10 +645,10 @@ namespace {
   void DeltaWriting::check_contents (header_address const h, contents const & expected) const {
     numeric_trie const index{db_, h};
     EXPECT_EQ (index.size (), expected.size ());
-    for (auto const & kv : expected) {
-      auto const it = index.find (db_, kv.first);
-      ASSERT_NE (it, index.cend (db_)) << "key " << kv.first;
-      EXPECT_EQ (it->second, kv.second) << "key " << kv.first;
+    for (auto const & [key, value] : expected) {
+      auto const it = index.find (db_, key);
+      ASSERT_NE (it, index.cend (db_)) << "key " << key;
+      EXPECT_EQ (it->second, value) << "key " << key;
     }
     contents const actual (index.begin (db_), index.end (db_));
     EXPECT_EQ (actual, expected);
@@ -698,14 +699,13 @@ TEST_F (DeltaWriting, ChainIsRebasedAtMaxChain) {
   delta_policy policy = enabled_policy ();
   policy.max_chain = 3U;
 
-  std::vector<header_address> revisions{
-    this->commit (header_address::null (), keys (0U, 40U), policy)};
+  std::vector revisions{this->commit (header_address::null (), keys (0U, 40U), policy)};
   for (auto k = 40U; k < 45U; ++k) {
     revisions.push_back (this->commit (revisions.back (), keys (k, k + 1U), policy));
   }
   // Revisions 1-3 extend the chain, revision 4 would exceed max_chain so is written in full,
   // and revision 5 starts a new chain on top of it.
-  std::vector<unsigned> const expected_depth{0U, 1U, 2U, 3U, 0U, 1U};
+  std::vector const expected_depth{0U, 1U, 2U, 3U, 0U, 1U};
   ASSERT_EQ (revisions.size (), expected_depth.size ());
   for (auto r = std::size_t{0}; r < revisions.size (); ++r) {
     index_pointer const root = root_of (revisions[r]);
@@ -773,11 +773,11 @@ TEST_F (DeltaWriting, DiffSeesOnlyNewLeaves) {
   numeric_trie const index{db_, h2};
   std::vector<pstore::address> added;
   pstore::diff (db_, index, r1, std::back_inserter (added));
-  std::set<std::string> added_keys;
+  std::set<std::string, std::less<>> added_keys;
   for (pstore::address const a : added) {
     added_keys.insert (index.load_leaf (db_, a).first);
   }
-  EXPECT_EQ (added_keys, (std::set<std::string>{"k40", "k41"}));
+  EXPECT_EQ (added_keys, (std::set<std::string, std::less<>>{"k40", "k41"}));
 }
 
 TEST_F (DeltaWriting, IndexTakesPolicyFromDatabase) {
@@ -951,7 +951,7 @@ TEST_F (DeltaWriting, RollbackDiscardsWriteThrough) {
 
 TEST_F (DeltaWriting, WorksWithCachingDisabled) {
   db_.branch_cache ().set_capacity (0U);
-  std::vector<header_address> revisions{this->commit (header_address::null (), keys (0U, 40U))};
+  std::vector revisions{this->commit (header_address::null (), keys (0U, 40U))};
   for (auto k = 40U; k < 45U; ++k) {
     revisions.push_back (this->commit (revisions.back (), keys (k, k + 1U)));
   }

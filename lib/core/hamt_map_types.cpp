@@ -338,9 +338,9 @@ namespace pstore::index::details {
     // Check that the oldest delta that we read follows on from its parent: either the cached
     // delta or a full record.
     branch_delta const & oldest = *chain.back ();
-    std::size_t const parent_depth = cached ? cached->depth : 0U;
-    std::size_t const parent_cumulative = cached ? cached->cumulative : 0U;
-    if (oldest.depth () != parent_depth + 1U ||
+    if (std::size_t const parent_depth = cached ? cached->depth : 0U,
+        parent_cumulative = cached ? cached->cumulative : 0U;
+        oldest.depth () != parent_depth + 1U ||
         oldest.cumulative () != parent_cumulative + oldest.size ()) {
       raise (error_code::index_corrupt, db.path ());
     }
@@ -353,7 +353,7 @@ namespace pstore::index::details {
         cached ? std::move (cached->node) : branch::read_node (db, base.untag_address<branch> ());
       bitmap = parent->get_bitmap ();
       auto it = parent->begin ();
-      for_each_slot (bitmap, [&] (unsigned const slot) { slots[slot] = *(it++); });
+      for_each_slot (bitmap, [&slots, &it] (unsigned const slot) { slots[slot] = *(it++); });
     }
 
     // Apply the deltas, oldest first.
@@ -364,13 +364,14 @@ namespace pstore::index::details {
         raise (error_code::index_corrupt, db.path ());
       }
       auto it = delta.begin ();
-      for_each_slot (delta.changed (), [&] (unsigned const slot) { slots[slot] = *(it++); });
+      for_each_slot (delta.changed (),
+                     [&slots, &it] (unsigned const slot) { slots[slot] = *(it++); });
       bitmap = delta.bitmap ();
     }
 
     // Compact the slots in place. The n'th set bit is always at index >= n.
     std::size_t n = 0;
-    for_each_slot (bitmap, [&] (unsigned const slot) { slots[n++] = slots[slot]; });
+    for_each_slot (bitmap, [&slots, &n] (unsigned const slot) { slots[n++] = slots[slot]; });
     auto result =
       branch::make_shared (bitmap, gsl::make_span (slots.data (), static_cast<std::ptrdiff_t> (n)));
 
