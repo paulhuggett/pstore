@@ -16,6 +16,7 @@
 /// \file hamt_map_types.cpp
 #include "pstore/core/hamt_map_types.hpp"
 
+#include <algorithm>
 #include <new>
 
 namespace pstore::index::details {
@@ -53,8 +54,8 @@ namespace pstore::index::details {
           : size_{size} {
 
     static_assert (std::is_standard_layout_v<linear_node>, "linear_node must be standard-layout");
-    static_assert (alignof (linear_node) >= 4,
-                   "linear_node must have alignment >= 4 to ensure the bottom two bits are 0");
+    static_assert (alignof (linear_node) >= 8,
+                   "linear_node must have alignment >= 8 to ensure the bottom three bits are 0");
 
     static_assert (offsetof (linear_node, signature_) == 0,
                    "offsetof (linear_node, signature_) must be 0");
@@ -165,8 +166,8 @@ namespace pstore::index::details {
           , children_{{leaf}} {
 
     static_assert (std::is_standard_layout_v<branch>, "internal branch must be standard-layout");
-    static_assert (alignof (linear_node) >= 4,
-                   "branch must have alignment >= 4 to ensure the bottom two bits are 0");
+    static_assert (alignof (branch) >= 8,
+                   "branch must have alignment >= 8 to ensure the bottom three bits are 0");
 
     static_assert (offsetof (branch, signature_) == 0, "offsetof (branch, signature) must be 0");
     static_assert (offsetof (branch, bitmap_) == 8, "offsetof (branch, bitmap_) must be 8");
@@ -197,6 +198,34 @@ namespace pstore::index::details {
 
     auto const * const first = std::begin (rhs.children_);
     std::copy (first, first + rhs.size (), std::begin (children_));
+  }
+
+  // ctor (bitmap and children)
+  // ~~~~~~~~~~~~~~~~~~~~~~~~~~
+  branch::branch (hash_type const bitmap, gsl::span<index_pointer const> const children) noexcept
+          : bitmap_{bitmap} {
+    PSTORE_ASSERT (bit_count::pop_count (bitmap) == static_cast<std::size_t> (children.size ()));
+    std::copy (children.data (), children.data () + children.size (), std::begin (children_));
+  }
+
+  // make shared [static]
+  // ~~~~~~~~~~~
+  auto branch::make_shared (hash_type const bitmap, gsl::span<index_pointer const> const children)
+    -> std::shared_ptr<branch const> {
+    auto const num_children = static_cast<std::size_t> (children.size ());
+    PSTORE_ASSERT (num_children > 0U && num_children <= hash_size);
+    // size_bytes() is at least sizeof (branch) for any non-empty branch. Taking the maximum
+    // makes it clear (to static analysers in particular) that constructing the branch cannot
+    // overrun the allocation even if this function were called with no children.
+    void * const mem =
+      ::operator new (std::max (sizeof (branch), branch::size_bytes (num_children)));
+    auto * const b = new (mem) branch (bitmap, children);
+    // The object was created with placement new so the deleter must call the destructor
+    // before releasing the memory. If the shared_ptr constructor throws, it calls the deleter.
+    return std::shared_ptr<branch> (b, [] (branch * const p) noexcept {
+      p->~branch ();
+      ::operator delete (p);
+    });
   }
 
   // validate after load
@@ -256,6 +285,106 @@ namespace pstore::index::details {
     return resl;
   }
 
+  auto branch::read_node (database const & db, index_pointer const node)
+    -> std::shared_ptr<branch const> {
+    PSTORE_ASSERT (node.is_branch () && node.is_address ());
+    if (node.is_delta ()) {
+      return branch::read_delta (db, node);
+    }
+    return branch::read_node (db, node.untag_address<branch> ());
+  }
+
+  // read delta [static]
+  // ~~~~~~~~~~
+  auto branch::read_delta (database const & db, index_pointer const node)
+    -> std::shared_ptr<branch const> {
+    PSTORE_ASSERT (node.is_delta ());
+
+    // Calls f(slot) for each bit set in bm in ascending order.
+    auto const for_each_slot = [] (hash_type bm, auto const f) {
+      for (; bm != 0U; bm &= bm - 1U) {
+        f (bit_count::ctz (bm));
+      }
+    };
+
+    branch_cache & cache = db.branch_cache ();
+
+    // Walk the parent chain (newest first) until we reach either a full branch record or a delta
+    // whose materialised branch is in the cache. Termination is guaranteed because
+    // branch_delta::read() checks that each parent is at a lower address than its child.
+    std::vector<std::shared_ptr<branch_delta const>> chain;
+    std::optional<branch_cache::entry> cached;
+    index_pointer base = node;
+    while (base.is_delta ()) {
+      if (auto hit = cache.find (base.untag_address<branch_delta> ().to_address ())) {
+        if (chain.empty ()) {
+          return std::move (hit->node); // The requested branch itself was cached.
+        }
+        cached = std::move (hit);
+        break;
+      }
+      auto delta = branch_delta::read (db, base.untag_address<branch_delta> ());
+      if (!chain.empty ()) {
+        branch_delta const & child = *chain.back ();
+        if (child.depth () != delta->depth () + 1U ||
+            child.cumulative () != delta->cumulative () + child.size ()) {
+          raise (error_code::index_corrupt, db.path ());
+        }
+      }
+      base = delta->parent ();
+      chain.push_back (std::move (delta));
+    }
+
+    // Check that the oldest delta that we read follows on from its parent: either the cached
+    // delta or a full record.
+    branch_delta const & oldest = *chain.back ();
+    if (std::size_t const parent_depth = cached ? cached->depth : 0U,
+        parent_cumulative = cached ? cached->cumulative : 0U;
+        oldest.depth () != parent_depth + 1U ||
+        oldest.cumulative () != parent_cumulative + oldest.size ()) {
+      raise (error_code::index_corrupt, db.path ());
+    }
+
+    // Expand the branch at the base of the chain to one entry per slot.
+    std::array<index_pointer, hash_size> slots{};
+    hash_type bitmap = 0;
+    {
+      std::shared_ptr<branch const> const parent =
+        cached ? std::move (cached->node) : branch::read_node (db, base.untag_address<branch> ());
+      bitmap = parent->get_bitmap ();
+      auto it = parent->begin ();
+      for_each_slot (bitmap, [&slots, &it] (unsigned const slot) { slots[slot] = *(it++); });
+    }
+
+    // Apply the deltas, oldest first.
+    for (auto pos = chain.rbegin (), end = chain.rend (); pos != end; ++pos) {
+      branch_delta const & delta = **pos;
+      // A slot which is present but unchanged must be inherited from the parent.
+      if ((delta.bitmap () & ~delta.changed () & ~bitmap) != 0U) {
+        raise (error_code::index_corrupt, db.path ());
+      }
+      auto it = delta.begin ();
+      for_each_slot (delta.changed (),
+                     [&slots, &it] (unsigned const slot) { slots[slot] = *(it++); });
+      bitmap = delta.bitmap ();
+    }
+
+    // Compact the slots in place. The n'th set bit is always at index >= n.
+    std::size_t n = 0;
+    for_each_slot (bitmap, [&slots, &n] (unsigned const slot) { slots[n++] = slots[slot]; });
+    auto result =
+      branch::make_shared (bitmap, gsl::make_span (slots.data (), static_cast<std::ptrdiff_t> (n)));
+
+    if (!validate_after_load (*result, node.untag_address<branch> ())) {
+      raise (error_code::index_corrupt, db.path ());
+    }
+    branch_delta const & newest = *chain.front ();
+    cache.insert (node.untag_address<branch_delta> ().to_address (),
+                  branch_cache::entry{result, newest.depth (), newest.cumulative ()},
+                  branch::size_bytes (n));
+    return result;
+  }
+
   // get node [static]
   // ~~~~~~~~
   auto branch::get_node (database const & db, index_pointer const node)
@@ -265,7 +394,7 @@ namespace pstore::index::details {
       return {nullptr, node.untag<branch *> ()};
     }
 
-    auto store_branch = branch::read_node (db, node.untag_address<branch> ());
+    auto store_branch = branch::read_node (db, node);
     return {std::move (store_branch), store_branch.get ()};
   }
 
@@ -314,9 +443,92 @@ namespace pstore::index::details {
     return addr;
   }
 
+  // store delta or full
+  // ~~~~~~~~~~~~~~~~~~~
+  address branch::store_delta_or_full (transaction_base & transaction, delta_policy const & policy,
+                                       index_pointer const origin) const {
+    PSTORE_ASSERT (origin.is_branch () && origin.is_address ());
+    database const & db = transaction.db ();
+
+    // Materialise the origin. This also validates its delta chain (if any).
+    std::shared_ptr<branch const> const original = branch::read_node (db, origin);
+
+    // The chain depth and cumulative count that a new delta would have.
+    std::size_t depth = 1U;
+    std::size_t cumulative = 0U;
+    if (origin.is_delta ()) {
+      auto const od = branch_delta::read (db, origin.untag_address<branch_delta> ());
+      depth += od->depth ();
+      cumulative = od->cumulative ();
+    }
+
+    // Find the slots that are new or whose value differs from the origin. Our children have
+    // already been flushed so any child that was modified now has a new store address.
+    auto changed = hash_type{0};
+    std::array<index_pointer, hash_size> values;
+    std::size_t num_changed = 0;
+    {
+      auto it = this->begin ();
+      for (hash_type bm = bitmap_; bm != 0U; bm &= bm - 1U) {
+        unsigned const slot = bit_count::ctz (bm);
+        index_pointer const child = *(it++);
+        if (auto const [orig_child, orig_index] = original->lookup (slot);
+            orig_index == not_found || orig_child != child) {
+          changed |= hash_type{1} << slot;
+          values[num_changed++] = child;
+        }
+      }
+    }
+
+    if (num_changed == 0U) {
+      if (bitmap_ == original->get_bitmap ()) {
+        // This branch is identical to its origin: there's nothing to write.
+        return origin.to_address ();
+      }
+    } else {
+      cumulative += num_changed;
+      if (policy.use_delta (this->size (), num_changed, depth, cumulative)) {
+        auto const d16 = static_cast<std::uint16_t> (depth);
+        auto const c32 = static_cast<std::uint32_t> (cumulative);
+        address const result =
+          branch_delta::write (transaction, origin, d16, c32, bitmap_, changed,
+                               gsl::make_span (std::as_const (values).data (),
+                                               static_cast<std::ptrdiff_t> (num_changed)));
+        // Write-through: this branch is exactly what materialising the new delta would produce,
+        // so cache a copy now. A later transaction that modifies the branch will then find its
+        // origin in the cache. If this transaction is rolled back, database::truncate() discards
+        // the entry.
+        auto const num_children = this->size ();
+        db.branch_cache ().insert (
+          index_pointer{result}.untag_address<branch_delta> ().to_address (),
+          branch_cache::entry{
+            branch::make_shared (
+              bitmap_, gsl::make_span (this->begin (), static_cast<std::ptrdiff_t> (num_children))),
+            d16, c32},
+          branch::size_bytes (num_children));
+        return result;
+      }
+    }
+    return this->store_node (transaction) | branch_bit;
+  }
+
   // flush
   // ~~~~~
-  address branch::flush (transaction_base & transaction, unsigned shifts) {
+  address branch::flush (transaction_base & transaction, unsigned const shifts) {
+    return this->flush_impl (transaction, shifts, nullptr, nullptr);
+  }
+
+  address branch::flush (transaction_base & transaction, unsigned const shifts,
+                         delta_policy const & policy, branch_origins const & origins) {
+    return this->flush_impl (transaction, shifts, &policy, &origins);
+  }
+
+  // flush impl
+  // ~~~~~~~~~~
+  address branch::flush_impl (transaction_base & transaction, unsigned shifts,
+                              delta_policy const * const policy,
+                              branch_origins const * const origins) {
+    PSTORE_ASSERT ((policy == nullptr) == (origins == nullptr));
     shifts += hash_index_bits;
     for (auto & p : *this) {
       // If it is a heap node, flush its children first (depth-first search).
@@ -324,7 +536,7 @@ namespace pstore::index::details {
         if (shifts < max_hash_bits) { // internal node
           PSTORE_ASSERT (p.is_branch ());
           auto * const internal = p.untag<branch *> ();
-          p = internal->flush (transaction, shifts);
+          p = internal->flush_impl (transaction, shifts, policy, origins);
           // This node is owned by a container in the outer HAMT structure. Don't
           // delete it here. If this ever changes, then add a 'delete internal;'
           // here.
@@ -337,7 +549,133 @@ namespace pstore::index::details {
       }
     }
     // Flush itself.
+    if (policy != nullptr && policy->enabled) {
+      if (index_pointer const origin = origins->find (this); !origin.is_empty ()) {
+        return this->store_delta_or_full (transaction, *policy, origin);
+      }
+    }
     return this->store_node (transaction) | branch_bit;
+  }
+
+  //*     _     _ _                      _ _          *
+  //*  __| |___| | |_ __ _   _ __  ___| (_)__ _  _   *
+  //* / _` / -_) |  _/ _` | | '_ \/ _ \ | / _| || |  *
+  //* \__,_\___|_|\__\__,_| | .__/\___/_|_\__|\_, |  *
+  //*                       |_|               |__/   *
+  // use delta
+  // ~~~~~~~~~
+  bool delta_policy::use_delta (std::size_t const num_children, std::size_t const num_changed,
+                                std::size_t const depth,
+                                std::size_t const cumulative) const noexcept {
+    PSTORE_ASSERT (num_changed > 0U && num_changed <= num_children && num_children <= hash_size);
+    PSTORE_ASSERT (depth > 0U && cumulative >= num_changed);
+    return enabled && depth <= max_chain &&
+           branch_delta::size_bytes (num_changed) * 100U <=
+             branch::size_bytes (num_children) * max_size_percent &&
+           cumulative * 100U <= num_children * max_cumulative_percent;
+  }
+
+  //*  _                     _          _     _ _         *
+  //* | |__ _ _ __ _ _ _  __| |_     __| |___| | |_ __ _  *
+  //* | '_ \ '_/ _` | ' \/ _| ' \   / _` / -_) |  _/ _` | *
+  //* |_.__/_| \__,_|_||_\__|_||_|__\__,_\___|_|\__\__,_| *
+  //*                           |___|                     *
+  branch_delta::signature_type const branch_delta::node_signature_ = {
+    {'I', 'n', 't', 'D', 'e', 'l', 't', 'a'}};
+
+  // ctor
+  // ~~~~
+  branch_delta::branch_delta (index_pointer const parent, std::uint16_t const depth,
+                              std::uint32_t const cumulative, hash_type const bitmap,
+                              hash_type const changed,
+                              gsl::span<index_pointer const> const values) noexcept
+          : bitmap_{bitmap}
+          , changed_{changed}
+          , parent_{parent}
+          , depth_{depth}
+          , cumulative_{cumulative} {
+
+    static_assert (std::is_standard_layout_v<branch_delta>, "branch_delta must be standard-layout");
+    static_assert (alignof (branch_delta) >= 8,
+                   "branch_delta must have alignment >= 8 to ensure the bottom three bits are 0");
+    static_assert (offsetof (branch_delta, signature_) == 0, "offsetof (signature_) must be 0");
+    static_assert (offsetof (branch_delta, bitmap_) == 8, "offsetof (bitmap_) must be 8");
+    static_assert (offsetof (branch_delta, changed_) == 16, "offsetof (changed_) must be 16");
+    static_assert (offsetof (branch_delta, parent_) == 24, "offsetof (parent_) must be 24");
+    static_assert (offsetof (branch_delta, depth_) == 32, "offsetof (depth_) must be 32");
+    static_assert (offsetof (branch_delta, reserved_) == 34, "offsetof (reserved_) must be 34");
+    static_assert (offsetof (branch_delta, cumulative_) == 36, "offsetof (cumulative_) must be 36");
+    static_assert (offsetof (branch_delta, values_) == 40, "offsetof (values_) must be 40");
+
+    std::copy (values.data (), values.data () + values.size (), std::begin (values_));
+  }
+
+  // write [static]
+  // ~~~~~
+  address branch_delta::write (transaction_base & transaction, index_pointer const parent,
+                               std::uint16_t const depth, std::uint32_t const cumulative,
+                               hash_type const bitmap, hash_type const changed,
+                               gsl::span<index_pointer const> const values) {
+    PSTORE_ASSERT (parent.is_branch () && parent.is_address ());
+    PSTORE_ASSERT (changed != 0U && (changed & ~bitmap) == 0U);
+    PSTORE_ASSERT (depth > 0U);
+    auto const num_values = static_cast<std::size_t> (values.size ());
+    PSTORE_ASSERT (bit_count::pop_count (changed) == num_values);
+
+    auto [ptr, addr] =
+      transaction.alloc_rw (branch_delta::size_bytes (num_values), alignof (branch_delta));
+    new (ptr.get ()) branch_delta (parent, depth, cumulative, bitmap, changed, values);
+    PSTORE_ASSERT ((addr.absolute () & (branch_bit | heap_bit | delta_bit)) == 0U);
+    return addr | branch_bit | delta_bit;
+  }
+
+  // validate after load [static]
+  // ~~~~~~~~~~~~~~~~~~~
+  bool branch_delta::validate_after_load (branch_delta const & delta,
+                                          typed_address<branch_delta> const addr) noexcept {
+#if PSTORE_SIGNATURE_CHECKS_ENABLED
+    if (delta.signature_ != node_signature_) {
+      return false;
+    }
+#endif
+    if (delta.bitmap_ == 0U || delta.changed_ == 0U || (delta.changed_ & ~delta.bitmap_) != 0U ||
+        delta.depth_ == 0U || delta.reserved_ != 0U) {
+      return false;
+    }
+    // The parent must be a store branch at a lower address.
+    if (index_pointer const & parent = delta.parent_;
+        parent.is_empty () || !parent.is_branch () || parent.is_heap () ||
+        parent.untag_address<branch> ().to_address () >= addr.to_address ()) {
+      return false;
+    }
+    // As for a full branch, each value must be in-store and at a lower address.
+    return std::all_of (delta.begin (), delta.end (), [addr] (index_pointer const & child) {
+      return !child.is_empty () && !child.is_heap () &&
+             child.untag_address<branch> ().to_address () < addr.to_address ();
+    });
+  }
+
+  // read [static]
+  // ~~~~
+  auto branch_delta::read (database const & db, typed_address<branch_delta> const addr)
+    -> std::shared_ptr<branch_delta const> {
+    // As for branch::read_node(), first load the fixed-size part of the record to discover the
+    // number of values then load the whole record.
+    hash_type changed = 0;
+    {
+      auto const head = std::static_pointer_cast<branch_delta const> (
+        db.getro (addr.to_address (), sizeof (branch_delta) - sizeof (branch_delta::values_)));
+      changed = head->changed ();
+    }
+    if (changed == 0U) {
+      raise (error_code::index_corrupt, db.path ());
+    }
+    auto resl = std::static_pointer_cast<branch_delta const> (
+      db.getro (addr.to_address (), branch_delta::size_bytes (bit_count::pop_count (changed))));
+    if (!validate_after_load (*resl, addr)) {
+      raise (error_code::index_corrupt, db.path ());
+    }
+    return resl;
   }
 
 } // namespace pstore::index::details

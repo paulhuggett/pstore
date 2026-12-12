@@ -21,6 +21,7 @@
 
 // standard library
 #include <stack>
+#include <unordered_map>
 
 // 3rd party
 #include "peejay/arrayvec.hpp"
@@ -28,6 +29,7 @@
 // pstore
 #include "pstore/adt/chunked_sequence.hpp"
 #include "pstore/core/db_archive.hpp"
+#include "pstore/core/delta_policy.hpp"
 
 namespace pstore {
   class transaction_base;
@@ -65,6 +67,11 @@ namespace pstore {
       enum : std::uintptr_t {
         branch_bit = 1U << 0U, /// Using LSB for marking branches
         heap_bit = 1U << 1U,   /// Marks newly allocated branches
+        /// Marks an in-store branch whose record is a branch_delta rather than a full branch.
+        /// Only meaningful when branch_bit is set and heap_bit is clear: store branch
+        /// records are 8-byte aligned so this bit is otherwise always 0, but leaf addresses
+        /// are only 4-byte aligned and may legitimately have it set.
+        delta_bit = 1U << 2U,
       };
 
       /// Provides the member constant `value` which is equal to true if S the same as
@@ -106,6 +113,7 @@ namespace pstore {
       constexpr std::size_t not_found = std::numeric_limits<std::size_t>::max ();
 
       class branch;
+      class branch_delta;
       class linear_node;
 
       constexpr bool depth_is_branch (unsigned const shift) noexcept {
@@ -216,15 +224,28 @@ namespace pstore {
         /// Returns true if the pointer is equivalent to "null".
         [[nodiscard]] constexpr bool is_empty () const noexcept { return branch_ == nullptr; }
 
+        /// Returns true if the index_pointer is the address of an in-store branch_delta record
+        /// rather than a full branch.
+        /// \note At max_branch_depth (i.e. where a linear node is expected) this is always false.
+        [[nodiscard]] bool is_delta () const noexcept {
+          return is_branch () && is_address () && (addr_.absolute () & delta_bit) != 0U;
+        }
+
         [[nodiscard]] address to_address () const noexcept {
           PSTORE_ASSERT (is_address ());
           return addr_;
         }
 
-        template <typename T,
-                  typename = typename std::enable_if_t<is_any_of<T, branch, linear_node>::value>>
+        /// Returns the address with the tag bits removed. The delta bit is stripped only from
+        /// branch addresses: a leaf address is 4-byte aligned and bit 2 is part of the address.
+        template <typename T, typename = typename std::enable_if_t<
+                                is_any_of<T, branch, branch_delta, linear_node>::value>>
         [[nodiscard]] typed_address<T> untag_address () const noexcept {
-          return typed_address<T>::make (to_address ().absolute () & ~branch_bit);
+          auto const a = to_address ().absolute ();
+          // If branch_bit is set, shift it into the delta_bit position to form the mask.
+          PSTORE_STATIC_ASSERT (delta_bit == branch_bit << 2U);
+          auto const mask = static_cast<std::uint64_t> (branch_bit) | ((a & branch_bit) << 2U);
+          return typed_address<T>::make (a & ~mask);
         }
 
         template <typename Ptr,
@@ -280,6 +301,34 @@ namespace pstore {
       };
 
       using parent_stack = std::stack<parent_type, peejay::arrayvec<parent_type, max_tree_depth>>;
+
+      //*  _                     _                 _      _          *
+      //* | |__ _ _ __ _ _ _  __| |_    ___ _ _ __(_)__ _(_)_ _  ___ *
+      //* | '_ \ '_/ _` | ' \/ _| ' \  / _ \ '_/ _` / _` | | ' \(_-< *
+      //* |_.__/_| \__,_|_||_\__|_||_| \___/_| \__, \__, |_|_||_/__/ *
+      //*                                      |___/|___/            *
+      /// Records the in-store record from which each heap branch was copied. When the heap
+      /// branch is flushed, this is the record against which a delta may be written.
+      class branch_origins {
+      public:
+        /// Records that heap branch \p b is a copy of the store record \p origin.
+        void record (branch const * const b, index_pointer const origin) {
+          PSTORE_ASSERT (origin.is_branch () && origin.is_address ());
+          map_.insert_or_assign (b, origin);
+        }
+        /// Returns the store record from which \p b was copied or an empty index_pointer if
+        /// \p b was not copied from the store.
+        [[nodiscard]] index_pointer find (branch const * const b) const noexcept {
+          auto const pos = map_.find (b);
+          return pos == map_.end () ? index_pointer{} : pos->second;
+        }
+        void clear () noexcept { map_.clear (); }
+        [[nodiscard]] bool empty () const noexcept { return map_.empty (); }
+        [[nodiscard]] std::size_t size () const noexcept { return map_.size (); }
+
+      private:
+        std::unordered_map<branch const *, index_pointer> map_;
+      };
 
       //*  _ _                                  _      *
       //* | (_)_ _  ___ __ _ _ _   _ _  ___  __| |___  *
@@ -580,8 +629,21 @@ namespace pstore {
         static auto get_node (database const & db, index_pointer node)
           -> std::pair<std::shared_ptr<branch const>, branch const *>;
 
-        /// Load a branch from the store.
+        /// Load a full branch record from the store.
+        ///
+        /// \note \p addr carries no tag bits so it cannot describe a branch_delta. Use the
+        ///   index_pointer overload when the record might be a delta.
         static auto read_node (database const & db, typed_address<branch> addr)
+          -> std::shared_ptr<branch const>;
+
+        /// Load an in-store branch which may be either a full record or a branch_delta. A
+        /// delta is materialised by following its parent chain to a full record and applying
+        /// each delta in turn: the result is a heap-allocated branch owned by the returned
+        /// pointer.
+        ///
+        /// \param db  The database containing the node.
+        /// \param node  A tagged store address of a branch (or branch_delta) record.
+        static auto read_node (database const & db, index_pointer node)
           -> std::shared_ptr<branch const>;
 
         /// Returns a writable reference to a branch. If the \p node parameter
@@ -646,8 +708,17 @@ namespace pstore {
         void insert_child (hash_type const hash, index_pointer const leaf,
                            gsl::not_null<parent_stack *> parents);
 
-        /// Write an internal node and its children into a store.
+        /// Write an internal node and its children into a store. Every branch is written as a
+        /// full record.
         address flush (transaction_base & transaction, unsigned shifts);
+
+        /// Write an internal node and its children into a store. A heap branch that was copied
+        /// from a store record (according to \p origins) may be written as a branch_delta
+        /// relative to that record if \p policy allows it.
+        ///
+        /// \returns The tagged store address of the written record.
+        address flush (transaction_base & transaction, unsigned shifts, delta_policy const & policy,
+                       branch_origins const & origins);
 
 
         index_pointer const & operator[] (std::size_t const i) const {
@@ -678,11 +749,35 @@ namespace pstore {
         ///@}
 
       private:
+        /// Construct a branch with the given bitmap and children. The caller must provide
+        /// storage of at least size_bytes (children.size ()) bytes.
+        branch (hash_type bitmap, gsl::span<index_pointer const> children) noexcept;
+
+        /// Allocates a compact (i.e. exactly sized) heap branch with the given contents.
+        static auto make_shared (hash_type bitmap, gsl::span<index_pointer const> children)
+          -> std::shared_ptr<branch const>;
+
+        /// Reconstructs the branch described by the branch_delta record at \p node.
+        static auto read_delta (database const & db, index_pointer node)
+          -> std::shared_ptr<branch const>;
+
         static bool validate_after_load (branch const & internal, typed_address<branch> const addr);
 
         /// Appends the internal node (which refers to a node in heap memory) to the
         /// store. Returns a new (in-store) internal store address.
         address store_node (transaction_base & transaction) const;
+
+        /// The implementation of flush(). If \p policy and \p origins are null, every branch
+        /// is written as a full record.
+        address flush_impl (transaction_base & transaction, unsigned shifts,
+                            delta_policy const * policy, branch_origins const * origins);
+
+        /// Writes this branch (whose children have all been flushed) as a branch_delta relative
+        /// to \p origin if \p policy allows it, otherwise as a full record.
+        ///
+        /// \returns The tagged store address of the record.
+        address store_delta_or_full (transaction_base & transaction, delta_policy const & policy,
+                                     index_pointer origin) const;
 
         using signature_type = std::array<std::uint8_t, 8>;
         static signature_type const node_signature_;
@@ -714,6 +809,108 @@ namespace pstore {
         return {index_pointer{}, not_found};
       }
 
+      //*  _                     _          _     _ _         *
+      //* | |__ _ _ __ _ _ _  __| |_     __| |___| | |_ __ _  *
+      //* | '_ \ '_/ _` | ' \/ _| ' \   / _` / -_) |  _/ _` | *
+      //* |_.__/_| \__,_|_||_\__|_||_|__\__,_\___|_|\__\__,_| *
+      //*                           |___|                     *
+      /// An in-store record which describes a branch as a set of changes to another ("parent")
+      /// branch record. The parent may be either a full branch or another branch_delta. A
+      /// reference to a branch_delta is an index_pointer with both branch_bit and delta_bit set.
+      ///
+      /// The branch described by a delta has the bitmap given by bitmap(). Each slot whose bit
+      /// is set in changed() takes its value from the delta's own values (in ascending slot
+      /// order); every other slot takes its value from the parent branch.
+      ///
+      /// Invariants (checked when the record is loaded):
+      /// - parent() is a store branch at a lower address than the delta.
+      /// - Every value is a store address lower than that of the delta.
+      /// - changed() is a non-empty subset of bitmap().
+      /// - depth() is 1 if the parent is a full branch, otherwise one more than the parent's.
+      /// - cumulative() is popcount (changed()) plus the parent's cumulative() (if it is a
+      ///   delta).
+      class branch_delta {
+      public:
+        using const_iterator = index_pointer const *;
+        using signature_type = std::array<std::uint8_t, 8>;
+
+        branch_delta (branch_delta const &) = delete;
+        branch_delta (branch_delta &&) noexcept = delete;
+        ~branch_delta () noexcept = default;
+        branch_delta & operator= (branch_delta const &) = delete;
+        branch_delta & operator= (branch_delta &&) noexcept = delete;
+
+        /// Returns the number of bytes occupied by a branch_delta record holding
+        /// \p num_values changed values.
+        [[nodiscard]] static constexpr std::size_t
+        size_bytes (std::size_t const num_values) noexcept {
+          PSTORE_ASSERT (num_values > 0 && num_values <= hash_size);
+          return sizeof (branch_delta) - sizeof (branch_delta::values_) +
+                 sizeof (decltype (branch_delta::values_[0])) * num_values;
+        }
+
+        /// Appends a branch_delta record to the store.
+        ///
+        /// \param transaction  The transaction to which the record will be appended.
+        /// \param parent  The tagged store address of the parent record (a full branch or
+        ///   another delta).
+        /// \param depth  The delta chain length: 1 if \p parent is a full branch, otherwise
+        ///   one more than the parent's depth.
+        /// \param cumulative  The number of changed values in this record plus the parent's
+        ///   cumulative() if the parent is a delta.
+        /// \param bitmap  The bitmap of the branch that this record describes.
+        /// \param changed  The slots whose values are carried by this record.
+        /// \param values  The values for the slots in \p changed, in ascending slot order.
+        /// \result  The tagged address of the new record (branch_bit and delta_bit are set).
+        static address write (transaction_base & transaction, index_pointer parent,
+                              std::uint16_t depth, std::uint32_t cumulative, hash_type bitmap,
+                              hash_type changed, gsl::span<index_pointer const> values);
+
+        /// Loads and validates a branch_delta record. This checks the invariants of the record
+        /// itself but not those which relate it to its parent (depth() and cumulative()).
+        ///
+        /// \param db  The database containing the record.
+        /// \param addr  The (untagged) address of the record.
+        static auto read (database const & db, typed_address<branch_delta> addr)
+          -> std::shared_ptr<branch_delta const>;
+
+        [[nodiscard]] hash_type bitmap () const noexcept { return bitmap_; }
+        [[nodiscard]] hash_type changed () const noexcept { return changed_; }
+        [[nodiscard]] index_pointer parent () const noexcept { return parent_; }
+        [[nodiscard]] std::uint16_t depth () const noexcept { return depth_; }
+        [[nodiscard]] std::uint32_t cumulative () const noexcept { return cumulative_; }
+
+        /// Returns the number of values carried by this record.
+        [[nodiscard]] unsigned size () const noexcept {
+          return bit_count::pop_count (this->changed_);
+        }
+
+        const_iterator begin () const noexcept { return &values_[0]; }
+        const_iterator end () const noexcept { return this->begin () + this->size (); }
+
+      private:
+        branch_delta (index_pointer parent, std::uint16_t depth, std::uint32_t cumulative,
+                      hash_type bitmap, hash_type changed,
+                      gsl::span<index_pointer const> values) noexcept;
+
+        static bool validate_after_load (branch_delta const & delta,
+                                         typed_address<branch_delta> addr) noexcept;
+
+        static signature_type const node_signature_;
+
+        signature_type signature_ = node_signature_;
+        /// The bitmap of the branch described by this record.
+        hash_type bitmap_ = 0;
+        /// The slots whose values are held in values_.
+        hash_type changed_ = 0;
+        /// The tagged store address of the parent record.
+        index_pointer parent_;
+        std::uint16_t depth_ = 0;
+        std::uint16_t reserved_ = 0;
+        std::uint32_t cumulative_ = 0;
+        /// The values of the changed slots, in ascending slot order.
+        index_pointer values_[1U];
+      };
 
     } // namespace details
   }   // namespace index

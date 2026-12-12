@@ -1,0 +1,38 @@
+# This test checks that a modified index branch is written as a delta record
+# and that pstore-index-stats reports it. The first transaction adds twelve
+# strings to the name index; the root branch of the resulting index is a full
+# record. Each of the next two transactions adds one string, so the root is
+# rewritten as a delta whose parent is the previous root.
+#
+# The name index is used because its hash function (FNV-1a) gives the same
+# values on every platform, so the shape of the tree, and hence the statistics,
+# do not vary. (The write index uses std::hash<std::string>, which does not.)
+
+# %S = the test source directory
+# %binaries = the directories containing the executable binaries
+# %t = temporary file name unique to the test
+
+# Delete any existing results.
+RUN: rm -rf "%t" && mkdir -p "%t"
+
+RUN: "%binaries/pstore-write" -s k1 -s k2 -s k3 -s k4 -s k5 -s k6 -s k7 -s k8 \
+RUN:                          -s k9 -s k10 -s k11 -s k12 "%t/delta.db"
+RUN: "%binaries/pstore-write" -s k13 "%t/delta.db"
+RUN: "%binaries/pstore-write" -s k14 "%t/delta.db"
+
+# Revision 1 has only full branch records. Revision 3 has a root which is a
+# delta at the end of a two-delta chain.
+RUN: "%binaries/pstore-index-stats" -r 1 "%t/delta.db" > "%t/out"
+RUN: "%binaries/pstore-index-stats" "%t/delta.db" >> "%t/out"
+
+# Strings must be readable through the delta chain.
+RUN: "%binaries/pstore-read" --strings "%t/delta.db" k1 >> "%t/out"
+RUN: echo '.' >> "%t/out"
+RUN: "%binaries/pstore-read" --strings "%t/delta.db" k12 >> "%t/out"
+RUN: echo '.' >> "%t/out"
+RUN: "%binaries/pstore-read" --strings "%t/delta.db" k13 >> "%t/out"
+RUN: echo '.' >> "%t/out"
+RUN: "%binaries/pstore-read" --strings "%t/delta.db" k14 >> "%t/out"
+RUN: echo '.' >> "%t/out"
+
+RUN: diff -b "%t/out" "%S/delta_expected.txt"

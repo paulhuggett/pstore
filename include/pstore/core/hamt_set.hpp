@@ -163,6 +163,15 @@ namespace pstore {
         return map_.flush (transaction, generation);
       }
 
+      /// Sets the policy that decides whether flush() writes modified branches as deltas.
+      void set_delta_policy (details::delta_policy const & policy) {
+        map_.set_delta_policy (policy);
+      }
+      /// Returns the policy that decides whether flush() writes modified branches as deltas.
+      details::delta_policy const & get_delta_policy () const noexcept {
+        return map_.get_delta_policy ();
+      }
+
       /// \name Accessors
       /// Provide access to index internals.
       ///@{

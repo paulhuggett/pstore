@@ -33,6 +33,7 @@ namespace {
 
   using index_pointer = index::details::index_pointer;
   using branch = index::details::branch;
+  using branch_delta = index::details::branch_delta;
   using linear_node = index::details::linear_node;
   constexpr auto max_branch_depth = index::details::max_branch_depth;
 
@@ -62,6 +63,22 @@ namespace {
     }
     unsigned max_depth () const noexcept { return max_depth_; }
 
+    /// The number of branches stored as full records.
+    std::size_t full_branches () const noexcept { return full_branches_; }
+    /// The number of branches stored as branch_delta records.
+    std::size_t delta_branches () const noexcept { return delta_branches_; }
+    /// The mean length of the delta chain behind each branch_delta record.
+    double mean_chain () const noexcept {
+      return delta_branches_ == 0
+               ? 0.0
+               : static_cast<double> (chain_depth_) / static_cast<double> (delta_branches_);
+    }
+    /// The longest delta chain behind any branch_delta record.
+    unsigned max_chain () const noexcept { return max_chain_; }
+    /// The number of bytes occupied by the branch records (full and delta) that make up the
+    /// index. Records further up a delta chain are not counted.
+    std::uint64_t branch_bytes () const noexcept { return branch_bytes_; }
+
   private:
     database const & db_;
 
@@ -71,11 +88,18 @@ namespace {
     std::size_t leaves_visited_ = 0;
     unsigned max_depth_ = 0;
 
+    std::size_t full_branches_ = 0;
+    std::size_t delta_branches_ = 0;
+    std::uint64_t chain_depth_ = 0;
+    unsigned max_chain_ = 0;
+    std::uint64_t branch_bytes_ = 0;
+
     void traverse (index_pointer root);
     void traverse (index_pointer node, unsigned depth);
     void visit_linear (linear_node const & linear);
     void visit_leaf (unsigned depth);
     void visit_branch (branch const & internal, unsigned depth);
+    void record_branch_kind (index_pointer node, branch const & b);
   };
 
   stats::stats (database const & db) noexcept
@@ -96,9 +120,23 @@ namespace {
     }
     if (node.is_branch ()) {
       auto const b = branch::get_node (db_, node);
+      this->record_branch_kind (node, *b.second);
       return this->visit_branch (*b.second, depth);
     }
     return this->visit_leaf (depth);
+  }
+
+  void stats::record_branch_kind (index_pointer const node, branch const & b) {
+    if (!node.is_delta ()) {
+      ++full_branches_;
+      branch_bytes_ += branch::size_bytes (b.size ());
+      return;
+    }
+    auto const delta = branch_delta::read (db_, node.untag_address<branch_delta> ());
+    ++delta_branches_;
+    chain_depth_ += delta->depth ();
+    max_chain_ = std::max (max_chain_, unsigned{delta->depth ()});
+    branch_bytes_ += branch_delta::size_bytes (delta->size ());
   }
 
   void stats::visit_linear (linear_node const & linear) {
@@ -139,7 +177,10 @@ namespace {
       static constexpr auto comma = PSTORE_NATIVE_TEXT (",");
       command_line::out_stream << utf::to_native_string (index_name<Index>::name) << comma
                                << s.branching_factor () << comma << s.mean_leaf_depth () << comma
-                               << s.max_depth () << comma << index->size () << newline;
+                               << s.max_depth () << comma << index->size () << comma
+                               << s.full_branches () << comma << s.delta_branches () << comma
+                               << s.mean_chain () << comma << s.max_chain () << comma
+                               << s.branch_bytes () << newline;
     }
   }
 
@@ -170,7 +211,8 @@ int main (int argc, char * argv[]) {
     db.sync (static_cast<unsigned> (revision.get ()));
 
     command_line::out_stream << PSTORE_NATIVE_TEXT (
-      "name,branching-factor,mean-leaf-depth,max-depth,size\n");
+      "name,branching-factor,mean-leaf-depth,max-depth,size,full-branches,delta-branches,"
+      "mean-chain,max-chain,branch-bytes\n");
 #define X(a) dump_index_stats<trailer::indices::a> (db);
     PSTORE_INDICES
 #undef X

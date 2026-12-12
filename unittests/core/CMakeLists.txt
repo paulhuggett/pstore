@@ -21,11 +21,13 @@ add_pstore_unit_test (
   test_address.cpp
   test_base32.cpp
   test_basic_logger.cpp
+  test_branch_cache.cpp
   test_crc32.cpp
   test_database.cpp
   test_db_archive.cpp
   test_diff.cpp
   test_generation_iterator.cpp
+  test_hamt_branch_delta.cpp
   test_hamt_map.cpp
   test_hamt_set.cpp
   test_indirect_string.cpp
