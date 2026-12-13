@@ -914,7 +914,7 @@ struct throws_on_cast_to_int {
             : std::runtime_error{"test exception"} {}
   };
   // NOLINTNEXTLINE(hicpp-explicit-conversions, google-explicit-constructor)
-  operator int () const { throw ex{}; }
+  [[noreturn]] operator int () const { throw ex{}; }
 };
 
 // NOLINTNEXTLINE
