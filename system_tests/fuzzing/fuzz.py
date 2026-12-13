@@ -77,10 +77,12 @@ def run_tests (name, binary_dir, temp_dir, iterations, args):
 
     _setup (binary_dir, temp_dir, src_file)
 
-    # Resolve the tool under test to an executable file.
-    tool = shutil.which (args [0])
-    if tool is None:
-        raise RuntimeError ('"{0}" was not found or is not executable'.format (args [0]))
+    # This script fuzzes pstore's own tools: the tool under test must be an executable in
+    # binary_dir.
+    binary_dir = os.path.realpath (binary_dir)
+    tool = os.path.realpath (args [0])
+    if os.path.dirname (tool) != binary_dir or not os.path.isfile (tool) or not os.access (tool, os.X_OK):
+        raise RuntimeError ('"{0}" is not an executable in binary-dir "{1}"'.format (args [0], binary_dir))
     args = [ tool ] + args [1:] + [ fuzz_file ]
 
     # Fuzz the file
@@ -105,8 +107,10 @@ def run_tests (name, binary_dir, temp_dir, iterations, args):
         print ('Done')
         # Now run the tool under test. It's allowed to return 0 or 1 as success
         # or controlled failure. Anything else is a test failure.
+        # The command comes from this script's own command line (a lit RUN line): running it is the
+        # script's purpose. The executable is confined to binary_dir (above) and no shell is used.
         try:
-            subprocess.check_call (args,
+            subprocess.check_call (args, # NOSONAR
                                    executable = args [0],
                                    shell = False)
         except subprocess.CalledProcessError as ex:
