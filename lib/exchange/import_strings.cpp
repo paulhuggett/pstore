@@ -34,22 +34,17 @@ namespace pstore::exchange::import_ns {
   // ~~~~~~~~~~
   std::error_code string_mapping::add_string (not_null<transaction_base *> const transaction,
                                               std::u8string_view str) {
-    strings_.push_back (std::string{as_string_view (str)});
-    std::string const & x = strings_.back ();
-
-    views_.emplace_back (make_sstring_view (x));
-    auto & s = views_.back ();
+    std::string const & x = strings_.emplace_back (as_string_view (str));
+    auto const & s = views_.emplace_back (make_sstring_view (x));
 
     std::shared_ptr<index::name_index> const names_index =
       index::get_index<trailer::indices::name> (transaction->db ());
-    std::pair<index::name_index::iterator, bool> const add_res =
-      adder_.add (*transaction, names_index, &s);
-    if (!add_res.second) {
+    auto const [pos, inserted] = adder_.add (*transaction, names_index, &s);
+    if (!inserted) {
       return error::duplicate_name;
     }
 
-    lookup_.emplace (lookup_.size (),
-                     typed_address<indirect_string>::make (add_res.first.get_address ()));
+    lookup_.emplace (lookup_.size (), typed_address<indirect_string>::make (pos.get_address ()));
     return {};
   }
 

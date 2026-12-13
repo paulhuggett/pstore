@@ -36,12 +36,12 @@
 #ifndef PSTORE_ADT_POINTER_BASED_ITERATOR_HPP
 #define PSTORE_ADT_POINTER_BASED_ITERATOR_HPP
 
+#include <concepts>
 #include <cstddef>
 #include <iterator>
 #include <memory>
 #include <type_traits>
 #include <version>
-
 
 namespace pstore {
 
@@ -60,19 +60,19 @@ namespace pstore {
 
     /// Copy constructor. Allows for implicit conversion from a regular iterator
     /// to a const_iterator
+    template <typename OtherType>
+      requires (std::is_const_v<T> && !std::is_const_v<OtherType>)
     // NOLINTNEXTLINE(hicpp-explicit-conversions)
-    template <typename OtherType, typename = typename std::enable_if_t<std::is_const_v<T> &&
-                                                                       !std::is_const_v<OtherType>>>
-    constexpr pointer_based_iterator (pointer_based_iterator<OtherType> rhs) noexcept
+    constexpr pointer_based_iterator (pointer_based_iterator<OtherType> rhs) noexcept // NOSONAR
             : pos_{rhs.operator->()} {}
 
-    template <typename Other,
-              typename = std::enable_if_t<std::is_const_v<T> && !std::is_const_v<Other>>>
+    template <typename Other>
+      requires (std::is_const_v<T> && !std::is_const_v<Other>)
     explicit constexpr pointer_based_iterator (Other const * const pos) noexcept
             : pos_{pos} {}
 
-    template <typename Other, typename = std::enable_if_t<
-                                std::is_const_v<T> || std::is_const_v<T> == std::is_const_v<Other>>>
+    template <typename Other>
+      requires (std::is_const_v<T> || std::is_const_v<T> == std::is_const_v<Other>)
     explicit constexpr pointer_based_iterator (Other * const pos) noexcept
             : pos_{pos} {}
 
@@ -115,12 +115,12 @@ namespace pstore {
       return prev;
     }
 
-    template <typename U, typename = std::enable_if_t<std::is_integral_v<U>>>
+    template <std::integral U>
     pointer_based_iterator & operator+= (U const n) noexcept {
       pos_ += n;
       return *this;
     }
-    template <typename U, typename = std::enable_if_t<std::is_integral_v<U>>>
+    template <std::integral U>
     pointer_based_iterator & operator-= (U const n) noexcept {
       pos_ -= n;
       return *this;
@@ -143,74 +143,57 @@ namespace pstore {
       return pos_ >= &*other;
     }
 
+    /// Move an iterator \p i forwards by distance \p n. \p n can be both positive
+    /// or negative.
+    ///
+    /// \param i  The iterator to be moved.
+    /// \param n  The distance by which iterator \p i should be moved.
+    /// \returns  The new iterator.
+    template <std::integral U>
+    friend pointer_based_iterator operator+ (pointer_based_iterator i, U const n) noexcept {
+      i += n;
+      return i;
+    }
+
+    /// Move an iterator \p i forwards by distance \p n. \p n can be both positive
+    /// or negative.
+    ///
+    /// \param n  The distance by which iterator \p i should be moved.
+    /// \param i  The iterator to be moved.
+    /// \returns  The new iterator.
+    template <std::integral U>
+    friend pointer_based_iterator operator+ (U const n, pointer_based_iterator i) noexcept {
+      i += n;
+      return i;
+    }
+
+    /// Move an iterator \p i backwards by distance \p n. \p n can be both positive
+    /// or negative.
+    ///
+    /// \param i  The iterator to be moved.
+    /// \param n  The distance by which iterator \p i should be moved.
+    /// \returns  The new iterator.
+    template <std::integral U>
+    friend pointer_based_iterator operator- (pointer_based_iterator i, U const n) noexcept {
+      i -= n;
+      return i;
+    }
+
+    /// Returns the distance between two iterators \p b - \p a.
+    ///
+    /// \param b  The first iterator.
+    /// \param a  The second iterator.
+    /// \returns  distance between two iterators \p b - \p a.
+    template <typename Other>
+      requires std::is_same_v<std::remove_const_t<T>, std::remove_const_t<Other>>
+    friend constexpr difference_type operator- (pointer_based_iterator const b,
+                                                pointer_based_iterator<Other> const a) noexcept {
+      return std::to_address (b) - std::to_address (a);
+    }
+
   private:
     pointer pos_ = nullptr;
   };
-
-  /// Move an iterator \p i forwards by distance \p n. \p n can be both positive
-  /// or negative.
-  ///
-  /// \param i  The iterator to be moved.
-  /// \param n  The distance by which iterator \p i should be moved.
-  /// \returns  The new iterator.
-  template <typename T, typename U, typename = std::enable_if_t<std::is_integral_v<U>>>
-  inline pointer_based_iterator<T> operator+ (pointer_based_iterator<T> const i,
-                                              U const n) noexcept {
-    auto temp = i;
-    return temp += n;
-  }
-
-  /// Move an iterator \p i forwards by distance \p n. \p n can be both positive
-  /// or negative.
-  ///
-  /// \param i  The iterator to be moved.
-  /// \param n  The distance by which iterator \p i should be moved.
-  /// \returns  The new iterator.
-  template <typename T, typename U, typename = std::enable_if_t<std::is_integral_v<U>>>
-  inline pointer_based_iterator<T> operator+ (U const n,
-                                              pointer_based_iterator<T> const i) noexcept {
-    auto temp = i;
-    return temp += n;
-  }
-
-  /// Move an iterator \p i backwards by distance \p n. \p n can be both positive
-  /// or negative.
-  ///
-  /// \param i  The iterator to be moved.
-  /// \param n  The distance by which iterator \p i should be moved.
-  /// \returns  The new iterator.
-  template <typename T, typename U, typename = std::enable_if_t<std::is_integral_v<U>>>
-  inline pointer_based_iterator<T> operator- (pointer_based_iterator<T> const i,
-                                              U const n) noexcept {
-    auto temp = i;
-    return temp -= n;
-  }
-
-  /// Move an iterator \p i backwards by distance \p n. \p n can be both positive
-  /// or negative.
-  ///
-  /// \param i  The iterator to be moved.
-  /// \param n  The distance by which iterator \p i should be moved.
-  /// \returns  The new iterator.
-  template <typename T, typename U, typename = std::enable_if_t<std::is_integral_v<U>>>
-  inline pointer_based_iterator<T> operator- (U const n,
-                                              pointer_based_iterator<T> const i) noexcept {
-    auto temp = i;
-    return temp -= n;
-  }
-
-  /// Returns the distance between two iterators \p b - \p a.
-  ///
-  /// \param b  The first iterator.
-  /// \param a  The second iterator.
-  /// \returns  distance between two iterators \p b - \p a.
-  template <typename LhsT, typename RhsT,
-            typename = std::enable_if_t<
-              std::is_same_v<std::remove_const_t<LhsT>, std::remove_const_t<RhsT>>>>
-  constexpr typename pointer_based_iterator<LhsT>::difference_type
-  operator- (pointer_based_iterator<LhsT> b, pointer_based_iterator<RhsT> a) noexcept {
-    return std::to_address (b) - std::to_address (a);
-  }
 
   template <typename T>
   pointer_based_iterator (T *) -> pointer_based_iterator<T>;

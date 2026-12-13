@@ -32,8 +32,7 @@ namespace pstore::details {
   template <typename T>
   class avbase {
   protected:
-    template <typename SizeType, typename InputIterator,
-              typename = std::enable_if_t<std::input_iterator<InputIterator>>>
+    template <typename SizeType, std::input_iterator InputIterator>
     static void init (pointer_based_iterator<T> begin, SizeType * size, InputIterator first,
                       InputIterator last);
 
@@ -90,8 +89,7 @@ namespace pstore::details {
     /// \param pos  Iterator before which the new element will be constructed.
     /// \param first  The start of the range from which to copy the elements.
     /// \param last  The end of the range from which to copy the elements.
-    template <typename SizeType, typename InputIterator,
-              typename = std::enable_if_t<std::input_iterator<InputIterator>>>
+    template <typename SizeType, std::input_iterator InputIterator>
     static pointer_based_iterator<T> insert (pointer_based_iterator<T> begin, SizeType * size,
                                              pointer_based_iterator<T> pos, InputIterator first,
                                              InputIterator last);
@@ -114,13 +112,13 @@ namespace pstore::details {
     static pointer_based_iterator<T> emplace (pointer_based_iterator<T> end, SizeType * size,
                                               pointer_based_iterator<T> pos, Args &&... args);
 
-    static void raise_out_of_range () { throw std::out_of_range{"pstore::arrayvec"}; }
+    [[noreturn]] static void raise_out_of_range () { throw std::out_of_range{"pstore::arrayvec"}; }
   };
 
   // init
   // ~~~~
   template <typename T>
-  template <typename SizeType, typename InputIterator, typename>
+  template <typename SizeType, std::input_iterator InputIterator>
   void avbase<T>::init (pointer_based_iterator<T> begin, SizeType * const size, InputIterator first,
                         InputIterator last) {
     auto out = begin;
@@ -358,7 +356,7 @@ namespace pstore::details {
   }
 
   template <typename T>
-  template <typename SizeType, typename InputIterator, typename>
+  template <typename SizeType, std::input_iterator InputIterator>
   pointer_based_iterator<T> avbase<T>::insert (pointer_based_iterator<T> const begin,
                                                SizeType * const size, pointer_based_iterator<T> pos,
                                                InputIterator first, InputIterator last) {

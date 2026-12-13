@@ -20,6 +20,7 @@
 #include <array>
 #include <cstddef>
 #include <initializer_list>
+#include <iterator>
 #include <new>
 #include <utility>
 #include <variant>
@@ -57,7 +58,8 @@ namespace pstore {
   ///   `Allocator::value_type` must be the same as ElementType.
   template <typename ElementType, std::size_t BodyElements = 256 / sizeof (ElementType),
             typename Allocator = std::allocator<ElementType>>
-  class small_vector {
+  // A std::vector<>-like container needs this many member functions.
+  class small_vector { // NOSONAR
     template <typename, std::size_t, typename>
     friend class small_vector;
 
@@ -85,8 +87,7 @@ namespace pstore {
     /// \tparam InputIterator  A type which satisfies std::input_iterator<>.
     /// \param first  The start of the range from which to copy the elements.
     /// \param last  The end of the range from which to copy the elements.
-    template <typename InputIterator,
-              typename = std::enable_if_t<std::input_iterator<InputIterator>>>
+    template <std::input_iterator InputIterator>
     small_vector (InputIterator first, InputIterator last);
     /// Constructs the container with the given initial number of elements.
     explicit small_vector (size_type required_elements);
@@ -100,8 +101,9 @@ namespace pstore {
     /// Constructs the container with a given initial collection of values.
     small_vector (std::initializer_list<ElementType> init);
 
+    // Conversions between small_vectors with different body sizes are intentionally implicit.
     template <std::size_t OtherSize>
-    small_vector (small_vector<ElementType, OtherSize> const & rhs) {
+    small_vector (small_vector<ElementType, OtherSize> const & rhs) { // NOSONAR
       if (rhs.size () <= BodyElements) {
         this->transfer_alternative_from<variant_index::small_type> (rhs);
       } else {
@@ -111,7 +113,7 @@ namespace pstore {
     small_vector (small_vector const & rhs) = default;
 
     template <std::size_t OtherSize>
-    small_vector (small_vector<ElementType, OtherSize> && rhs) noexcept (
+    small_vector (small_vector<ElementType, OtherSize> && rhs) noexcept ( // NOSONAR
       std::is_nothrow_move_constructible_v<ElementType>) {
       if (rhs.size () <= BodyElements) {
         this->transfer_alternative_from<variant_index::small_type> (std::move (rhs));
@@ -119,7 +121,9 @@ namespace pstore {
         this->transfer_alternative_from<variant_index::large_type> (std::move (rhs));
       }
     }
-    small_vector (small_vector && rhs) noexcept (
+    // A "small" vector stores its elements inline so moving the container moves each element:
+    // the move operations are noexcept only if the element type's moves are.
+    small_vector (small_vector && rhs) noexcept ( // NOSONAR
       std::is_nothrow_move_constructible_v<ElementType>) = default;
 
     ~small_vector () noexcept = default;
@@ -145,7 +149,7 @@ namespace pstore {
       }
       return *this;
     }
-    small_vector & operator= (small_vector && other) noexcept (
+    small_vector & operator= (small_vector && other) noexcept ( // NOSONAR
       std::is_nothrow_move_assignable_v<ElementType>) = default;
 
     /// \name Element access
@@ -158,14 +162,14 @@ namespace pstore {
     }
 
     const_reference operator[] (std::size_t n) const noexcept {
-      return visit (*this, [n] (auto const & a) noexcept -> const_reference {
-        using asize = typename std::decay_t<decltype (a)>::size_type;
+      return visit (*this, [n]<typename Array> (Array const & a) noexcept -> const_reference {
+        using asize = typename Array::size_type;
         return a[static_cast<asize> (n)];
       });
     }
     reference operator[] (std::size_t n) noexcept {
-      return visit (*this, [n] (auto & a) noexcept -> reference {
-        using asize = typename std::decay_t<decltype (a)>::size_type;
+      return visit (*this, [n]<typename Array> (Array & a) noexcept -> reference {
+        using asize = typename std::remove_const_t<Array>::size_type;
         return a[static_cast<asize> (n)];
       });
     }
@@ -355,7 +359,7 @@ namespace pstore {
     /// \param count The new size of the container.
     /// \param value The value with which to initialize elements of the container.
     void assign (size_type count, const_reference value);
-    template <typename InputIt>
+    template <std::input_iterator InputIt>
     void assign (InputIt first, InputIt last);
 
     void assign (std::initializer_list<ElementType> ilist) {
@@ -363,7 +367,7 @@ namespace pstore {
     }
 
     /// Add the specified range to the end of the small vector.
-    template <typename InputIt>
+    template <std::input_iterator InputIt>
     void append (InputIt first, InputIt last);
     void append (std::initializer_list<ElementType> ilist) {
       this->append (std::begin (ilist), std::end (ilist));
@@ -385,6 +389,13 @@ namespace pstore {
       visit (*this, [] (auto & v) { v.pop_back (); });
     }
     ///@}
+
+
+    template <std::size_t OtherSize>
+    friend bool operator== (small_vector const & lhs,
+                            small_vector<ElementType, OtherSize, Allocator> const & rhs) {
+      return std::ranges::equal (lhs, rhs);
+    }
 
   private:
     /// A "small" in-object buffer that is used for relatively small
@@ -426,8 +437,8 @@ namespace pstore {
 
     template <typename SmallVector>
     static decltype (auto) at_impl (SmallVector & smv, size_type pos) {
-      return visit (smv, [pos] (auto & v) {
-        using Vector = std::decay_t<decltype (v)>;
+      return visit (smv, [pos]<typename V> (V & v) {
+        using Vector = std::remove_const_t<V>;
         if (pos >= v.size ()) {
           throw std::out_of_range{"small vector"};
         }
@@ -435,9 +446,9 @@ namespace pstore {
       });
     }
 
-    template <typename SmallVector, typename Visitor,
-              typename = std::enable_if_t<std::is_same_v<SmallVector, small_vector> ||
-                                          std::is_same_v<SmallVector, small_vector const>>>
+    template <typename SmallVector, typename Visitor>
+      requires (std::is_same_v<SmallVector, small_vector> ||
+                std::is_same_v<SmallVector, small_vector const>)
     static decltype (auto)
     visit (SmallVector & sv,
            Visitor visitor) noexcept (std::is_nothrow_invocable_v<Visitor, small_type> &&
@@ -465,7 +476,7 @@ namespace pstore {
   // (ctor)
   // ~~~~~~
   template <typename ElementType, std::size_t BodyElements, typename Allocator>
-  template <typename InputIterator, typename>
+  template <std::input_iterator InputIterator>
   small_vector<ElementType, BodyElements, Allocator>::small_vector (InputIterator first,
                                                                     InputIterator last) {
     if constexpr (std::forward_iterator<InputIterator>) {
@@ -524,7 +535,7 @@ namespace pstore {
       // Switch from small to large.
       std::vector<ElementType> vec;
       vec.reserve (sm->size ());
-      std::move (std::begin (*sm), std::end (*sm), std::back_inserter (vec));
+      std::ranges::move (*sm, std::back_inserter (vec));
       static_assert (std::is_nothrow_move_constructible_v<large_type>);
       arr_.template emplace<large_type> (std::move (vec));
     }
@@ -646,7 +657,7 @@ namespace pstore {
   }
 
   template <typename ElementType, std::size_t BodyElements, typename Allocator>
-  template <typename InputIt>
+  template <std::input_iterator InputIt>
   void small_vector<ElementType, BodyElements, Allocator>::assign (InputIt first, InputIt last) {
     this->clear ();
     this->append (first, last);
@@ -655,7 +666,7 @@ namespace pstore {
   // append
   // ~~~~~~
   template <typename ElementType, std::size_t BodyElements, typename Allocator>
-  template <typename Iterator>
+  template <std::input_iterator Iterator>
   void small_vector<ElementType, BodyElements, Allocator>::append (Iterator first, Iterator last) {
     for (; first != last; ++first) {
       this->push_back (*first);
@@ -707,8 +718,7 @@ namespace pstore {
       }
     }
     return std::visit (
-      [this, index, count, &value] (auto & v) {
-        using T = std::decay_t<decltype (v)>;
+      [this, index, count, &value]<typename T> (T & v) {
         auto const it =
           v.insert (std::begin (v) + index, static_cast<typename T::size_type> (count), value);
         return iterator{data () + (it - v.begin ())};
@@ -761,7 +771,7 @@ namespace pstore {
       "default ctor must be noexcept so that the variant cannot "
       "become valueless");
     arr_.template emplace<idx> ();
-    std::move (std::begin (rhs), std::end (rhs), std::back_inserter (std::get<idx> (arr_)));
+    std::ranges::move (rhs, std::back_inserter (std::get<idx> (arr_)));
   }
 
   template <typename ElementType, std::size_t BodyElements, typename Allocator>
@@ -776,17 +786,6 @@ namespace pstore {
     } else {
       this->transfer_alternative_from<variant_index::large_type> (std::forward<OtherVector> (rhs));
     }
-  }
-
-  template <typename ElementType, std::size_t LhsBodyElements, std::size_t RhsBodyElements>
-  bool operator== (small_vector<ElementType, LhsBodyElements> const & lhs,
-                   small_vector<ElementType, RhsBodyElements> const & rhs) {
-    return std::equal (std::begin (lhs), std::end (lhs), std::begin (rhs), std::end (rhs));
-  }
-  template <typename ElementType, std::size_t LhsBodyElements, std::size_t RhsBodyElements>
-  bool operator!= (small_vector<ElementType, LhsBodyElements> const & lhs,
-                   small_vector<ElementType, RhsBodyElements> const & rhs) {
-    return !operator== (lhs, rhs);
   }
 
 } // end namespace pstore

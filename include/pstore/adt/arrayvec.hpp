@@ -15,11 +15,13 @@
 #ifndef PSTORE_ADT_ARRAYVEC_HPP
 #define PSTORE_ADT_ARRAYVEC_HPP
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <concepts>
 #include <cstdint>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
 
 #include "pstore/adt/avbase.hpp"
@@ -92,7 +94,8 @@ namespace pstore {
   /// have support the strong exception guarantee to leave the object in its
   /// original state in the event of an exception being thrown.
   template <typename T, std::size_t Size = 256 / sizeof (T)>
-  class arrayvec : public details::avbase<T> {
+  // A std::vector<>-like container needs this many member functions.
+  class arrayvec : public details::avbase<T> { // NOSONAR
   public:
     /// The type of an element in this container.
     using value_type = T;
@@ -137,8 +140,7 @@ namespace pstore {
     /// \tparam InputIterator  A type which satisfies std::input_iterator<>.
     /// \param first  The start of the range from which to copy the elements.
     /// \param last  The end of the range from which to copy the elements.
-    template <typename InputIterator,
-              typename = std::enable_if_t<std::input_iterator<InputIterator>>>
+    template <std::input_iterator InputIterator>
     arrayvec (InputIterator first, InputIterator last);
 
     /// \brief Constructs the container with \p count default-inserted instances
@@ -161,7 +163,9 @@ namespace pstore {
 
     arrayvec (arrayvec const & other)
             : arrayvec (std::begin (other), std::end (other)) {}
-    arrayvec (arrayvec && other) noexcept (std::is_nothrow_move_constructible_v<T>);
+    // The elements are stored inline so moving the container moves each element: these operations
+    // are noexcept only if the element type's moves are (as std::inplace_vector).
+    arrayvec (arrayvec && other) noexcept (std::is_nothrow_move_constructible_v<T>); // NOSONAR
 
     ~arrayvec () noexcept { this->clear (); }
 
@@ -173,8 +177,8 @@ namespace pstore {
                                                           std::is_nothrow_move_assignable_v<T>);
 
     arrayvec & operator= (arrayvec const & other);
-    arrayvec & operator= (arrayvec && other) noexcept (std::is_nothrow_move_constructible_v<T> &&
-                                                       std::is_nothrow_move_assignable_v<T>);
+    arrayvec & operator= (arrayvec && other) noexcept ( // NOSONAR
+      std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_assignable_v<T>);
 
     /// \name Element access
     ///@{
@@ -397,8 +401,7 @@ namespace pstore {
     ///   inserted. Must meet the requirements of LegacyInputIterator.
     /// \param first  The first of the range from which elements are to be copied.
     /// \param last  The last of the range from which elements are to be copied.
-    template <typename InputIterator,
-              typename = std::enable_if_t<std::input_iterator<InputIterator>>>
+    template <std::input_iterator InputIterator>
     void assign (InputIterator first, InputIterator last);
     /// \brief Replaces the contents with the elements from the initializer
     ///   list \p ilist
@@ -451,8 +454,7 @@ namespace pstore {
     ///   be an iterator into the container for which insert() is called.
     /// \returns  Iterator pointing to the first element inserted, or \p pos
     ///   if \p first == \p last.
-    template <typename InputIterator,
-              typename = std::enable_if_t<std::input_iterator<InputIterator>>>
+    template <std::input_iterator InputIterator>
     iterator insert (const_iterator pos, InputIterator first, InputIterator last);
     /// \brief Inserts elements from the initializer list \p ilist before \p pos.
     ///
@@ -495,6 +497,28 @@ namespace pstore {
 
     ///@}
 
+
+    template <std::size_t OtherSize>
+    friend bool operator== (arrayvec const & lhs, arrayvec<T, OtherSize> const & rhs) {
+      return std::ranges::equal (lhs, rhs);
+    }
+    template <std::size_t OtherSize>
+    friend bool operator< (arrayvec const & lhs, arrayvec<T, OtherSize> const & rhs) {
+      return std::ranges::lexicographical_compare (lhs, rhs);
+    }
+    template <std::size_t OtherSize>
+    friend bool operator<= (arrayvec const & lhs, arrayvec<T, OtherSize> const & rhs) {
+      return !(rhs < lhs);
+    }
+    template <std::size_t OtherSize>
+    friend bool operator> (arrayvec const & lhs, arrayvec<T, OtherSize> const & rhs) {
+      return rhs < lhs;
+    }
+    template <std::size_t OtherSize>
+    friend bool operator>= (arrayvec const & lhs, arrayvec<T, OtherSize> const & rhs) {
+      return !(lhs < rhs);
+    }
+
   private:
     void flood () noexcept {
 #ifndef NDEBUG
@@ -522,37 +546,6 @@ namespace pstore {
     std::array<typename std::aligned_storage_t<sizeof (T), alignof (T)>, Size> data_;
   };
 
-  template <typename T, std::size_t LhsSize, std::size_t RhsSize>
-  bool operator== (arrayvec<T, LhsSize> const & lhs, arrayvec<T, RhsSize> const & rhs) {
-    return lhs.size () == rhs.size () &&
-           std::equal (std::begin (lhs), std::end (lhs), std::begin (rhs));
-  }
-
-  template <typename T, std::size_t LhsSize, std::size_t RhsSize>
-  bool operator!= (arrayvec<T, LhsSize> const & lhs, arrayvec<T, RhsSize> const & rhs) {
-    return !operator== (lhs, rhs);
-  }
-
-  template <typename T, std::size_t LhsSize, std::size_t RhsSize>
-  bool operator< (arrayvec<T, LhsSize> const & lhs, arrayvec<T, RhsSize> const & rhs) {
-    return std::lexicographical_compare (lhs.begin (), lhs.end (), rhs.begin (), rhs.end ());
-  }
-
-  template <typename T, std::size_t LhsSize, std::size_t RhsSize>
-  bool operator<= (arrayvec<T, LhsSize> const & lhs, arrayvec<T, RhsSize> const & rhs) {
-    return !(rhs < lhs);
-  }
-
-  template <typename T, std::size_t LhsSize, std::size_t RhsSize>
-  bool operator> (arrayvec<T, LhsSize> const & lhs, arrayvec<T, RhsSize> const & rhs) {
-    return rhs < lhs;
-  }
-
-  template <typename T, std::size_t LhsSize, std::size_t RhsSize>
-  bool operator>= (arrayvec<T, LhsSize> const & lhs, arrayvec<T, RhsSize> const & rhs) {
-    return !(lhs < rhs);
-  }
-
   // (ctor)
   // ~~~~~~
   template <typename T, std::size_t Size>
@@ -565,15 +558,15 @@ namespace pstore {
     std::is_nothrow_move_constructible_v<T>) {
     this->flood ();
     auto * dest = this->data ();
-    for (auto src = other.begin (), src_end = other.end (); src != src_end; ++src) {
-      std::construct_at (std::to_address (dest), std::move (*src));
+    for (auto & src : other) {
+      std::construct_at (dest, std::move (src));
       ++dest;
-      ++size_;
+      ++size_; // Count each element as it is constructed in case a later move throws.
     }
   }
 
   template <typename T, std::size_t Size>
-  template <typename InputIterator, typename>
+  template <std::input_iterator InputIterator>
   arrayvec<T, Size>::arrayvec (InputIterator first, InputIterator last) {
     this->flood ();
     details::avbase<T>::init (this->begin (), &size_, first, last);
@@ -615,8 +608,9 @@ namespace pstore {
 
   template <typename T, std::size_t Size>
   template <std::size_t OtherSize>
-  auto arrayvec<T, Size>::operator= (arrayvec<T, OtherSize> && other) noexcept (
+  auto arrayvec<T, Size>::operator= (arrayvec<T, OtherSize> && other) noexcept ( // NOSONAR
     std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_assignable_v<T>) -> arrayvec & {
+    // The elements of 'other' are moved (not copied) by operator_assign<true>.
     details::avbase<T>::template operator_assign<true> (
       this->data (), &size_,
       std::make_pair (other.data (), static_cast<std::size_t> (other.size ())));
@@ -757,7 +751,7 @@ namespace pstore {
   }
 
   template <typename T, std::size_t Size>
-  template <typename InputIterator, typename>
+  template <std::input_iterator InputIterator>
   void arrayvec<T, Size>::assign (InputIterator first, InputIterator last) {
     // TODO(paul): this would be better done in a single pass.
     this->clear ();
@@ -820,7 +814,7 @@ namespace pstore {
   }
 
   template <typename T, std::size_t Size>
-  template <typename InputIterator, typename>
+  template <std::input_iterator InputIterator>
   auto arrayvec<T, Size>::insert (const_iterator pos, InputIterator first, InputIterator last)
     -> iterator {
     assert (pos >= this->begin () && pos <= this->end () && "Insert position is invalid");

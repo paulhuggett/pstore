@@ -80,7 +80,7 @@ namespace pstore::exchange::import_ns {
     if (!digest) {
       return error::bad_digest;
     }
-    context * const ctxt = this->get_context ();
+    context const * const ctxt = this->get_context ();
     auto const fpos = fragments_->find (*ctxt->db, *digest);
     if (fpos == fragments_->end (*ctxt->db)) {
       return error::no_such_fragment;
