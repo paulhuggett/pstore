@@ -10,6 +10,13 @@
 //
 //===----------------------------------------------------------------------===//
 
+// GCC's -Wmaybe-uninitialized analysis reports false positives when small_vector's
+// std::variant<> is inlined: it diagnoses reads of the (inactive) std::vector<> alternative on paths
+// where the variant holds the inline array.
+#if defined(__GNUC__) && !defined(__clang__)
+#  pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
+
 #include <gmock/gmock.h>
 
 #include <exception>
