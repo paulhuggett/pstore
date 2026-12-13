@@ -16,10 +16,10 @@
 (function () {
     'use strict';
 
-    // Use wss: if the page was served over https: and ws: otherwise.
-    var uptime_url = new URL ('/uptime', window.location.href);
-    uptime_url.protocol = uptime_url.protocol.replace (/^http/, 'ws');
-    var uptime = new WebSocket (uptime_url.href);
+    // Use wss: if the page was served over https: and ws: otherwise. Only the page's
+    // scheme and host are used: never its path, query or fragment.
+    const ws_scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const uptime = new WebSocket (ws_scheme + '//' + window.location.host + '/uptime');
     uptime.onerror = function (error) {
         console.error(error);
     };

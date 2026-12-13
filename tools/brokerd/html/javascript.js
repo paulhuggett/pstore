@@ -17,14 +17,14 @@
     'use strict';
 
     // Builds a WebSocket URL for the given channel on the same host as the page,
-    // using wss: if the page was served over https: and ws: otherwise.
+    // using wss: if the page was served over https: and ws: otherwise. Only the
+    // page's scheme and host are used: never its path, query or fragment.
     function ws_url (channel) {
-        const url = new URL ('/' + channel, window.location.href);
-        url.protocol = url.protocol.replace (/^http/, 'ws');
-        return url.href;
+        const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        return scheme + '//' + window.location.host + '/' + channel;
     }
     function new_ws (channel, on_message) {
-        var socket = new WebSocket (ws_url (channel));
+        const socket = new WebSocket (ws_url (channel));
         socket.onerror = (error) => { console.error (error); };
         socket.onopen = () => { console.log ('connection open'); };
         socket.onclose = () => { console.log ('connection closed') };
