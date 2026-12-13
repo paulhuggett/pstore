@@ -163,8 +163,10 @@ COMMENT_MAPPING = {
 
 
 def boilerplate(path, base_path, comment_char=None, figlet_enabled=True):
-    path = os.path.abspath(path)
-    base_path = os.path.abspath(base_path)
+    # Resolve symbolic links as well as '.' and '..' components so that the containment check
+    # below can't be side-stepped.
+    path = os.path.realpath(path)
+    base_path = os.path.realpath(base_path)
 
     if comment_char is None:
         ext = split_extension(path)[1]
@@ -173,13 +175,12 @@ def boilerplate(path, base_path, comment_char=None, figlet_enabled=True):
     if not os.path.isdir(base_path):
         raise RuntimeError('base path must be a directory')
 
-    if base_path[-1] != os.sep and base_path[-1] != os.altsep:
-        base_path += os.sep
-
-    if path[:len(base_path)] != base_path:
+    if not os.path.isfile(path):
+        raise RuntimeError('path (%s) is not a file' % path)
+    if os.path.commonpath([path, base_path]) != base_path:
         raise RuntimeError('path (%s) was not inside base-path (%s)' % (path, base_path))
 
-    subpath = path[len(base_path):]
+    subpath = os.path.relpath(path, base_path)
 
     # pstore files that are input to CMake's configure_files() end with '.in'. Remove it.
     if subpath.endswith('.in'):
