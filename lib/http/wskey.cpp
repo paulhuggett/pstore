@@ -62,24 +62,22 @@ namespace pstore::http {
       return *this;
     }
 
-    for (std::uint8_t const b : span) {
-      // Should never happen: the block is processed as soon as it is full.
+    // Consume the input until it is exhausted or the message is found to be corrupt.
+    for (auto it = span.begin (), end = span.end (); it != end && !corrupted_; ++it) {
       if (index_ >= message_block_.size ()) {
+        // Should never happen: the block is processed as soon as it is full.
         corrupted_ = true;
-        break;
-      }
-      message_block_[index_] = b;
-      ++index_;
+      } else {
+        message_block_[index_] = *it;
+        ++index_;
 
-      auto const old_length = length_;
-      length_ += 8;
-      if (length_ < old_length) { // Detect overflow.
-        corrupted_ = true;        // Message is too long.
-        break;
-      }
-
-      if (index_ == message_block_.size ()) {
-        this->process_message_block ();
+        auto const old_length = length_;
+        length_ += 8;
+        if (length_ < old_length) { // Detect overflow.
+          corrupted_ = true;        // Message is too long.
+        } else if (index_ == message_block_.size ()) {
+          this->process_message_block ();
+        }
       }
     }
     return *this;
