@@ -97,8 +97,9 @@ namespace pstore {
   // ~~~~~~~~~~~~~~~~~~~~~
   std::unique_lock<file::range_lock> * database::upgrade_to_write_lock () {
     // TODO: look at exception-safety in this function.
-    lock_.unlock ();
-    lock_.release ();
+    // Assigning an empty lock releases the shared-read lock, if held, and disassociates lock_
+    // from range_lock_ so that the latter can be replaced.
+    lock_ = std::unique_lock<file::range_lock>{};
     range_lock_ =
       get_vacuum_range_lock (this->file (), file::file_handle::lock_kind::exclusive_write);
     lock_ = std::unique_lock<file::range_lock> (range_lock_, std::defer_lock);

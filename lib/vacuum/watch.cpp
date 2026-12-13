@@ -36,17 +36,18 @@
 #include "pstore/core/time.hpp"
 #include "pstore/os/logging.hpp"
 #include "pstore/os/thread.hpp"
+#include "pstore/support/assert.hpp"
 #include "pstore/support/portab.hpp"
 #include "pstore/vacuum/status.hpp"
 
 namespace {
+  /// Returns true if the mutex associated with \p lock could be locked at the time of the call.
+  /// The mutex is released before returning.
   template <typename Lock>
-  bool can_lock (Lock & lock) {
-    if (lock.try_lock ()) {
-      lock.unlock ();
-      return true;
-    }
-    return false;
+  bool can_lock (Lock const & lock) {
+    PSTORE_ASSERT (lock.mutex () != nullptr);
+    std::unique_lock const probe{*lock.mutex (), std::try_to_lock};
+    return probe.owns_lock ();
   }
 } // end anonymous namespace
 
@@ -56,7 +57,7 @@ namespace vacuum {
 
 
   void watch (std::shared_ptr<pstore::database> from,
-              std::unique_lock<pstore::file::range_lock> & lock, status * const st) {
+              std::unique_lock<pstore::file::range_lock> const & lock, status * const st) {
     pstore::threads::set_name ("watch");
     pstore::create_log_stream ("vacuumd");
 
