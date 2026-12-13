@@ -19,9 +19,9 @@
 
 #ifdef _WIN32
 
+#  include <algorithm>
 #  include <array>
 #  include <cerrno>
-#  include <cstring>
 #  include <system_error>
 
 #  include "pstore/config/config.hpp"
@@ -39,8 +39,9 @@ namespace pstore {
       // actually stores the thread -> name mapping. Windows itself has no
       // notion of a thread "name".
 
-      std::strncpy (thread_name, name, name_size);
-      thread_name[name_size - 1] = '\0';
+      // Copy at most name_size - 1 characters, stopping at the source string's terminating NUL.
+      gsl::czstring const src = name.get ();
+      *std::copy (src, std::find (src, src + (name_size - 1U), '\0'), thread_name) = '\0';
 #  ifndef NDEBUG
       DWORD const MS_VC_EXCEPTION = 0x406D1388;
 
@@ -72,8 +73,11 @@ namespace pstore {
       if (name.data () == nullptr || length < 1) {
         raise (errno_erc{EINVAL});
       }
-      std::strncpy (name.data (), thread_name, length);
-      name[length - 1] = '\0';
+      // The output span has a fixed extent of name_size characters. Copy at most name_size - 1
+      // characters, stopping at the terminating NUL.
+      auto const first = std::begin (thread_name);
+      auto const last = std::find (first, first + (name_size - 1U), '\0');
+      *std::copy (first, last, name.data ()) = '\0';
       return name.data ();
     }
 

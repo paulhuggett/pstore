@@ -18,11 +18,13 @@
 #include "pstore/broker/command.hpp"
 
 // standard library
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iomanip>
 #include <ranges>
 #include <sstream>
+#include <string_view>
 
 // 3rd party
 #include "peejay/json.hpp"
@@ -54,7 +56,8 @@ namespace {
     // the contents are undefined.
     if (std::tm const tm = pstore::gm_time (std::chrono::system_clock::to_time_t (time));
         std::strftime (data, size, "%FT%TZ", &tm) == 0) {
-      std::strncpy (data, "(unknown)", size);
+      constexpr std::string_view unknown = "(unknown)";
+      *std::copy_n (unknown.data (), std::min (unknown.length (), size - 1U), data) = '\0';
     }
     // Guarantee that the string is null terminated.
     (*buffer)[size - 1] = '\0';

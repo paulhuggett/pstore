@@ -23,6 +23,7 @@
 #include "pstore/core/sstring_view_archive.hpp"
 
 // Standard library includes
+#include <string_view>
 #include <vector>
 
 // 3rd party includes
@@ -55,15 +56,15 @@ namespace {
     pstore::address current_pos (pstore::transaction_base & t) const;
     std::vector<char> as_vector (pstore::typed_address<char> first,
                                  pstore::typed_address<char> last) const;
-    static shared_sstring_view make_shared_sstring_view (char const * s);
+    static shared_sstring_view make_shared_sstring_view (std::string_view s);
   };
 
   // make shared sstring view
   // ~~~~~~~~~~~~~~~~~~~~~~~~
-  shared_sstring_view SStringViewArchive::make_shared_sstring_view (char const * s) {
-    auto const length = std::strlen (s);
+  shared_sstring_view SStringViewArchive::make_shared_sstring_view (std::string_view s) {
+    auto const length = s.length ();
     auto ptr = std::shared_ptr<char> (new char[length], [] (char * p) { delete[] p; });
-    std::copy (s, s + length, ptr.get ());
+    std::copy (s.begin (), s.end (), ptr.get ());
     return {ptr, length};
   }
 

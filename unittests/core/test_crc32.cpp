@@ -16,7 +16,7 @@
 #include "pstore/core/crc32.hpp"
 
 // Standard library includes
-#include <cstring>
+#include <iterator>
 
 // 3rd party includes
 #include <gtest/gtest.h>
@@ -34,7 +34,7 @@ TEST (Crc32, SingleChar) {
 }
 TEST (Crc32, Sequence) {
   char const str[] = "hello";
-  auto const length = static_cast<int> (std::strlen (str));
+  constexpr auto length = static_cast<int> (std::size (str) - 1U); // exclude the terminating NUL.
   auto span = pstore::gsl::make_span (str, length);
   EXPECT_EQ (pstore::crc32 (span), 0x0fcdae64U);
 }

@@ -94,7 +94,8 @@ namespace pstore {
       ///            to UTF-8.
       inline std::string mbcs_to8 (char const * str) {
         PSTORE_ASSERT (str != nullptr);
-        return mbcs_to8 (str, std::strlen (str));
+        std::string_view const sv{str};
+        return mbcs_to8 (sv.data (), sv.length ());
       }
 
       /// \param str  A string of "multi-byte" characters to be converted to UTF-8.
