@@ -16,6 +16,8 @@
 #ifndef PSTORE_HTTP_WS_SERVER_HPP
 #define PSTORE_HTTP_WS_SERVER_HPP
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <unordered_map>
@@ -413,8 +415,11 @@ namespace pstore::http {
   bool is_valid_utf8 (Iterator const first, Iterator const last) {
     icubaby::transcoder<icubaby::char8, char32_t> decoder;
     return std::find_if_not (first, last, [&decoder] (std::uint8_t const cu) {
-             auto output = char32_t{0};
-             decoder (static_cast<icubaby::char8> (cu), &output);
+             // A single code unit can produce two code points: if it cuts short a multi-byte
+             // sequence, the transcoder emits a replacement character and then processes the code
+             // unit again from its initial state.
+             std::array<char32_t, 2> output{};
+             decoder (static_cast<icubaby::char8> (cu), output.data ());
              return decoder.well_formed ();
            }) == last;
   }

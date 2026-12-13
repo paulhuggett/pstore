@@ -149,3 +149,30 @@ TEST (WsServer, Ping) {
   EXPECT_THAT (pstore::gsl::make_span (output),
                ::testing::ContainerEq (make_span (expected_frames)));
 }
+
+namespace {
+
+  bool is_valid_utf8 (std::initializer_list<std::uint8_t> const bytes) {
+    return pstore::http::is_valid_utf8 (std::begin (bytes), std::end (bytes));
+  }
+
+} // end anonymous namespace
+
+TEST (WsServer, IsValidUtf8Empty) {
+  EXPECT_TRUE (is_valid_utf8 ({}));
+}
+TEST (WsServer, IsValidUtf8Ascii) {
+  EXPECT_TRUE (is_valid_utf8 ({0x48, 0x69}));
+}
+TEST (WsServer, IsValidUtf8MultiByte) {
+  // U+00E9 LATIN SMALL LETTER E WITH ACUTE, U+20AC EURO SIGN, U+1F600 GRINNING FACE
+  EXPECT_TRUE (is_valid_utf8 ({0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80}));
+}
+TEST (WsServer, IsValidUtf8BadByte) {
+  EXPECT_FALSE (is_valid_utf8 ({0x41, 0xFF}));
+}
+TEST (WsServer, IsValidUtf8TruncatedSequenceFollowedByAscii) {
+  // The start of a three-byte sequence is cut short by 'A'. The decoder produces two code
+  // points for 'A': a replacement character and then 'A' itself.
+  EXPECT_FALSE (is_valid_utf8 ({0xE2, 0x82, 0x41}));
+}
