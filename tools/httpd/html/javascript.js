@@ -16,7 +16,10 @@
 (function () {
     'use strict';
 
-    var uptime = new WebSocket ("ws://" + window.location.host + "/uptime");
+    // Use wss: if the page was served over https: and ws: otherwise.
+    var uptime_url = new URL ('/uptime', window.location.href);
+    uptime_url.protocol = uptime_url.protocol.replace (/^http/, 'ws');
+    var uptime = new WebSocket (uptime_url.href);
     uptime.onerror = function (error) {
         console.error(error);
     };
@@ -36,7 +39,7 @@
 
     window.onload = () => {
         var request = new XMLHttpRequest ();
-        request.open('GET', 'http://' + window.location.host + '/cmd/version');
+        request.open('GET', '/cmd/version');
         request.responseType = 'json';
         request.onload = () => {
             var el = document.getElementById('version');

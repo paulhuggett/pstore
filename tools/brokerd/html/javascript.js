@@ -16,10 +16,15 @@
 (function () {
     'use strict';
 
-    //var localhost = 'localhost:8080';
-    const localhost = window.location.host;
+    // Builds a WebSocket URL for the given channel on the same host as the page,
+    // using wss: if the page was served over https: and ws: otherwise.
+    function ws_url (channel) {
+        const url = new URL ('/' + channel, window.location.href);
+        url.protocol = url.protocol.replace (/^http/, 'ws');
+        return url.href;
+    }
     function new_ws (channel, on_message) {
-        var socket = new WebSocket ('ws://' + localhost + '/' + channel);
+        var socket = new WebSocket (ws_url (channel));
         socket.onerror = (error) => { console.error (error); };
         socket.onopen = () => { console.log ('connection open'); };
         socket.onclose = () => { console.log ('connection closed') };
