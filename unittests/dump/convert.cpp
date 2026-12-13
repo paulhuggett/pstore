@@ -16,6 +16,7 @@
 
 #include "convert.hpp"
 
+#include <string_view>
 #include <vector>
 
 template <>
@@ -24,7 +25,7 @@ std::basic_string<char> convert (char const * str) {
 }
 template <>
 std::basic_string<wchar_t> convert (char const * str) {
-  std::vector<wchar_t> result (std::strlen (str) + 1, L'\0');
+  std::vector<wchar_t> result (std::string_view{str}.length () + 1, L'\0');
   for (;;) {
     auto const bytes_available = result.size ();
     auto const bytes_written = std::mbstowcs (&result[0], str, bytes_available);

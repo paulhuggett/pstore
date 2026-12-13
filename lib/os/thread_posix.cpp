@@ -22,9 +22,9 @@
 #ifndef _WIN32
 
 // Standard library includes
+#  include <algorithm>
 #  include <array>
 #  include <cerrno>
-#  include <cstring>
 #  include <system_error>
 
 // OS-specific includes
@@ -82,8 +82,9 @@ namespace pstore {
       // - the slightly differently named form used in FreeBSD.
       int err = 0;
 #  if USE_FALLBACK
-      std::strncpy (thread_name, name, name_size);
-      thread_name[name_size - 1] = '\0';
+      // Copy at most name_size - 1 characters, stopping at the source string's terminating NUL.
+      gsl::czstring const src = name.get ();
+      *std::copy (src, std::find (src, src + (name_size - 1U), '\0'), thread_name) = '\0';
 #  elif defined(PSTORE_PTHREAD_SETNAME_NP_1_ARG)
       err = pthread_setname_np (name);
 #  elif defined(PSTORE_PTHREAD_SETNAME_NP_2_ARGS)
@@ -107,10 +108,16 @@ namespace pstore {
       }
 
       PSTORE_ASSERT (length == name.size_bytes ());
-      auto const length_u = unsigned_cast (length);
+      [[maybe_unused]] auto const length_u = unsigned_cast (length);
       int err = 0;
 #  if USE_FALLBACK
-      std::strncpy (name.data (), thread_name, length_u);
+      {
+        // The output span has a fixed extent of name_size characters. Copy at most name_size - 1
+        // characters, stopping at the terminating NUL.
+        auto const first = std::begin (thread_name);
+        auto const last = std::find (first, first + (name_size - 1U), '\0');
+        *std::copy (first, last, name.data ()) = '\0';
+      }
 #  elif defined(PSTORE_PTHREAD_GETNAME_NP)
       err = pthread_getname_np (pthread_self (), name.data (), length_u);
 #  elif defined(PSTORE_PTHREAD_GET_NAME_NP)

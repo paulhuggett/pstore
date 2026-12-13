@@ -131,7 +131,8 @@ TEST_F (ProcessFileNameFreeBSD, CommandContents) {
   // Behaviour for calls where the output buffer is large enough.
   auto copy_string = [] (int const *, unsigned int, void * oldp, std::size_t * oldlenp,
                          void const *, std::size_t) {
-    std::strncpy (static_cast<char *> (oldp), result, *oldlenp);
+    // This is only called when *oldlenp >= result_length.
+    std::copy_n (result, result_length, static_cast<char *> (oldp));
     *oldlenp = result_length;
   };
   EXPECT_CALL (callback, sysctl (_, _, _, Pointee (Ge (result_length)), _, _))
@@ -192,8 +193,9 @@ TEST_F (ProcessFileNameFreeBSD, BufferContents) {
   // Behaviour for calls where the output buffer _is_ large enough.
   auto copy_string = [] (int const *, unsigned int, void * oldp, std::size_t * oldlenp,
                          void const *, std::size_t) {
-    std::strncpy (static_cast<char *> (oldp), result, *oldlenp);
-    *oldlenp = std::strlen (result) + 1U;
+    // This is only called when *oldlenp >= result_length.
+    std::copy_n (result, result_length, static_cast<char *> (oldp));
+    *oldlenp = result_length;
   };
   EXPECT_CALL (callback, sysctl (_, _, _, Pointee (Ge (result_length)), _, _))
     .WillRepeatedly (DoAll (Invoke (copy_string), Return (0)));

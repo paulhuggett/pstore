@@ -20,7 +20,7 @@
 #ifdef _WIN32
 
 // Standard Library includes
-#  include <cwchar>
+#  include <string_view>
 #  include <vector>
 
 // System includes
@@ -200,7 +200,7 @@ namespace pstore {
       std::string to8 (wchar_t const * const wstr) {
         std::string converted;
         if (wstr != nullptr && wstr[0] != '\0') {
-          converted = to8 (wstr, std::wcslen (wstr));
+          converted = to8 (wstr, std::wstring_view{wstr}.length ());
         }
         return converted;
       }
@@ -214,7 +214,7 @@ namespace pstore {
       std::wstring to16 (char const * const str) {
         std::wstring converted;
         if (str != nullptr && str[0] != '\0') {
-          converted = to16 (str, std::strlen (str));
+          converted = to16 (str, std::string_view{str}.length ());
         }
         return converted;
       }

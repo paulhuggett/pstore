@@ -25,6 +25,7 @@
 #include <array>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 #include "pstore/http/request.hpp"
 #include "pstore/http/send.hpp"
@@ -94,7 +95,7 @@ namespace {
       using result_type = pstore::error_or_n<state_type, pstore::maybe<std::string>>;
 
       static auto const crlf = pstore::http::crlf;
-      static auto const crlf_len = std::strlen (crlf);
+      static auto const crlf_len = std::string_view{crlf}.length ();
 
       PSTORE_ASSERT (start != std::string::npos);
       auto const pos = src_.find (crlf, start);
