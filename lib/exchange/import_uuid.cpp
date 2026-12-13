@@ -18,14 +18,10 @@
 
 namespace pstore::exchange::import_ns {
 
-  uuid_rule::uuid_rule (not_null<context *> const ctxt, not_null<uuid *> const v) noexcept
-          : rule (ctxt)
-          , v_{v} {}
-
-  std::error_code uuid_rule::string_value (std::u8string_view v) {
+  std::error_code uuid_rule::string_value (parse_stack * const stack, std::u8string_view v) {
     if (std::optional<uuid> const value = uuid::from_string (as_string_view (v))) {
       *v_ = *value;
-      return pop ();
+      return this->pop (stack);
     }
     return error::bad_uuid;
   }

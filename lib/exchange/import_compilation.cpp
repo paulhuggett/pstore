@@ -21,240 +21,117 @@
 //===----------------------------------------------------------------------===//
 #include "pstore/exchange/import_compilation.hpp"
 
+#include "pstore/core/hamt_map.hpp"
+#include "pstore/core/index_types.hpp"
+
 namespace pstore::exchange::import_ns {
 
-  //*     _      __ _      _ _   _           *
-  //*  __| |___ / _(_)_ _ (_) |_(_)___ _ _   *
-  //* / _` / -_)  _| | ' \| |  _| / _ \ ' \  *
-  //* \__,_\___|_| |_|_||_|_|\__|_\___/_||_| *
-  //*                                        *
+  //-MARK: definition
   // (ctor)
-  // ~~~~~~
-  definition::definition (not_null<context *> const ctxt, not_null<container *> const definitions,
-                          not_null<string_mapping const *> const names,
-                          fragment_index_pointer const & fragments)
-          : rule (ctxt)
-          , definitions_{definitions}
-          , names_{names}
-          , fragments_{fragments} {}
+  definition::definition (not_null<definitions_target const *> const target)
+          : object_rule{{{u8"digest", &digest_}, {u8"name", &name_}, {u8"linkage", &linkage_}},
+                        {{u8"visibility", &visibility_}}}
+          , target_{*target} {}
 
-  // key
-  // ~~~
-  std::error_code definition::key (std::u8string_view k) {
-    if (k == u8"digest") {
-      seen_[digest_index] = true;
-      return push<string_rule> (&digest_);
+  std::error_code definition::end_object (parse_stack * const stack) noexcept {
+    // Copy the values that we need: the base class pops this rule if the object is complete.
+    auto const target = target_;
+    auto const digest_str = digest_;
+    auto const name_index = name_;
+    auto const linkage = linkage_;
+    auto const visibility = visibility_;
+    if (std::error_code const erc = object_rule::end_object (stack)) {
+      return erc;
     }
-    if (k == u8"name") {
-      seen_[name_index] = true;
-      return push<uinteger_rule> (&name_);
-    }
-    if (k == u8"linkage") {
-      seen_[linkage_index] = true;
-      return push<string_rule> (&linkage_);
-    }
-    if (k == u8"visibility") {
-      seen_[visibility_index] = true;
-      return push<string_rule> (&visibility_);
-    }
-    return error::unknown_definition_object_key;
+    return target.ctxt->call_noexcept ([&] () -> std::error_code {
+      auto const digest = decode_digest (digest_str);
+      if (!digest) {
+        return error::bad_digest;
+      }
+      database & db = *target.ctxt->db;
+      auto const fragments = index::get_index<trailer::indices::fragment> (db);
+      auto const fpos = fragments->find (db, *digest);
+      if (fpos == fragments->end (db)) {
+        return error::no_such_fragment;
+      }
+      auto const name = target.names->lookup (name_index);
+      if (!name) {
+        return name.get_error ();
+      }
+      target.definitions->emplace_back (*digest, fpos->second, *name, linkage, visibility);
+      return {};
+    });
   }
 
-  // end object
-  // ~~~~~~~~~~
-  std::error_code definition::end_object () {
-    // The visibility key is optional (defaulting to "default_vis" unsurprisingly).
-    auto const visibility = seen_[visibility_index]
-                              ? decode_visibility (visibility_)
-                              : std::optional<repo::visibility> (repo::visibility::default_vis);
-    if (!visibility) {
-      return error::bad_visibility;
-    }
-    seen_[visibility_index] = true;
-
-    if (!seen_.all ()) {
-      return error::definition_was_incomplete;
-    }
-
-    auto const digest = uint128::from_hex_string (digest_);
-    if (!digest) {
-      return error::bad_digest;
-    }
-    context const * const ctxt = this->get_context ();
-    auto const fpos = fragments_->find (*ctxt->db, *digest);
-    if (fpos == fragments_->end (*ctxt->db)) {
-      return error::no_such_fragment;
-    }
-
-    auto const linkage = decode_linkage (linkage_);
-    if (!linkage) {
-      return error::bad_linkage;
-    }
-
-    auto const name = names_->lookup (name_);
-    if (!name) {
-      return name.get_error ();
-    }
-
-    definitions_->emplace_back (*digest, fpos->second, *name, *linkage, *visibility);
-
-    return pop ();
-  }
-
-  // decode linkage
-  // ~~~~~~~~~~~~~~
-  std::optional<repo::linkage> definition::decode_linkage (std::string const & linkage) {
-#define X(a)                                                                                       \
-  if (linkage == #a) {                                                                             \
-    return repo::linkage::a;                                                                       \
-  }
-    PSTORE_REPO_LINKAGES
-#undef X
-    return {};
-  }
-
-  // decode visibility
-  // ~~~~~~~~~~~~~~~~~
-  std::optional<repo::visibility> definition::decode_visibility (std::string const & visibility) {
-    if (visibility == "default") {
-      return repo::visibility::default_vis;
-    }
-    if (visibility == "hidden") {
-      return repo::visibility::hidden_vis;
-    }
-    if (visibility == "protected") {
-      return repo::visibility::protected_vis;
-    }
-    return {};
-  }
-
-
-  //*     _      __ _      _ _   _                _     _        _    *
-  //*  __| |___ / _(_)_ _ (_) |_(_)___ _ _    ___| |__ (_)___ __| |_  *
-  //* / _` / -_)  _| | ' \| |  _| / _ \ ' \  / _ \ '_ \| / -_) _|  _| *
-  //* \__,_\___|_| |_|_||_|_|\__|_\___/_||_| \___/_.__// \___\__|\__| *
-  //*                                                |__/             *
-  //-MARK: definition object
-  // (ctor)
-  // ~~~~~~
-  definition_object::definition_object (not_null<context *> const ctxt,
-                                        not_null<definition::container *> const definitions,
-                                        not_null<string_mapping const *> const names,
-                                        fragment_index_pointer const & fragments)
-          : rule (ctxt)
-          , definitions_{definitions}
-          , names_{names}
-          , fragments_{fragments} {}
-
-  // name
-  // ~~~~
-  gsl::czstring definition_object::name () const noexcept {
-    return "definition object";
-  }
-
-  // begin object
-  // ~~~~~~~~~~~~
-  std::error_code definition_object::begin_object () {
-    return this->push<definition> (definitions_, names_, fragments_);
-  }
-
-  // end array
-  // ~~~~~~~~~
-  std::error_code definition_object::end_array () {
-    return this->pop ();
-  }
-
-  //*                    _ _      _   _           *
-  //*  __ ___ _ __  _ __(_) |__ _| |_(_)___ _ _   *
-  //* / _/ _ \ '  \| '_ \ | / _` |  _| / _ \ ' \  *
-  //* \__\___/_|_|_| .__/_|_\__,_|\__|_\___/_||_| *
-  //*              |_|                            *
   //-MARK: compilation
   // (ctor)
-  // ~~~~~~
   compilation::compilation (not_null<context *> const ctxt,
                             not_null<transaction_base *> const transaction,
                             not_null<string_mapping const *> const names,
-                            fragment_index_pointer const & fragments, index::digest const & digest)
-          : rule (ctxt)
+                            index::digest const & digest)
+          : object_rule{{u8"triple", &triple_}, {u8"definitions", &definitions_}}
+          , ctxt_{ctxt}
           , transaction_{transaction}
           , names_{names}
-          , fragments_{fragments}
-          , digest_{digest} {}
-
-  // key
-  // ~~~
-  std::error_code compilation::key (std::u8string_view k) {
-    if (k == u8"triple") {
-      seen_[triple_index] = true;
-      return push<uinteger_rule> (&triple_);
-    }
-    if (k == u8"definitions") {
-      seen_[definitions_index] = true;
-      return push_array_rule<definition_object> (this, &definitions_, names_, fragments_);
-    }
-    return error::unknown_compilation_object_key;
+          , digest_{digest}
+          , definitions_{ctxt, names, &ctxt->definitions} {
+    ctxt->definitions.clear ();
   }
 
-  // end object
-  // ~~~~~~~~~~
-  std::error_code compilation::end_object () {
-    if (!seen_.all ()) {
-      return error::incomplete_compilation_object;
+  std::error_code compilation::end_object (parse_stack * const stack) noexcept {
+    // Copy the values that we need: the base class pops this rule if the object is complete.
+    auto * const ctxt = ctxt_.get ();
+    auto * const transaction = transaction_.get ();
+    auto const * const names = names_.get ();
+    auto const digest = digest_;
+    auto const triple_index = triple_;
+    if (std::error_code const erc = object_rule::end_object (stack)) {
+      return erc;
     }
-    auto const triple = names_->lookup (triple_);
-    if (!triple) {
-      return triple.get_error ();
-    }
+    return ctxt->call_noexcept ([&] () -> std::error_code {
+      auto const triple = names->lookup (triple_index);
+      if (!triple) {
+        return triple.get_error ();
+      }
+      // Create the compilation record in the store.
+      auto const & definitions = ctxt->definitions;
+      extent<repo::compilation> const compilation_extent = repo::compilation::alloc (
+        *transaction, *triple, std::begin (definitions), std::end (definitions));
 
-    // Create the compilation record in the store.
-    extent<repo::compilation> const compilation_extent = repo::compilation::alloc (
-      *transaction_, *triple, std::begin (definitions_), std::end (definitions_));
-
-    // Insert this compilation into the compilations index.
-    auto const compilations =
-      pstore::index::get_index<pstore::trailer::indices::compilation> (transaction_->db ());
-    compilations->insert (*transaction_, std::make_pair (digest_, compilation_extent));
-
-    return pop ();
+      // Insert this compilation into the compilations index.
+      auto const compilations =
+        index::get_index<trailer::indices::compilation> (transaction->db ());
+      compilations->insert (*transaction, std::make_pair (digest, compilation_extent));
+      return {};
+    });
   }
 
-  //*                    _ _      _   _               _         _          *
-  //*  __ ___ _ __  _ __(_) |__ _| |_(_)___ _ _  ___ (_)_ _  __| |_____ __ *
-  //* / _/ _ \ '  \| '_ \ | / _` |  _| / _ \ ' \(_-< | | ' \/ _` / -_) \ / *
-  //* \__\___/_|_|_| .__/_|_\__,_|\__|_\___/_||_/__/ |_|_||_\__,_\___/_\_\ *
-  //*              |_|                                                     *
   //-MARK: compilations index
   // (ctor)
-  // ~~~~~~
   compilations_index::compilations_index (not_null<context *> const ctxt,
                                           not_null<transaction_base *> const transaction,
-                                          not_null<string_mapping const *> const names)
-          : rule (ctxt)
+                                          not_null<string_mapping const *> const names) noexcept
+          : ctxt_{ctxt}
           , transaction_{transaction}
-          , names_{names}
-          , fragments_{index::get_index<trailer::indices::fragment> (transaction->db ())} {}
+          , names_{names} {}
 
-  // name
-  // ~~~~
   gsl::czstring compilations_index::name () const noexcept {
     return "compilations index";
   }
 
-  // key
-  // ~~~
-  std::error_code compilations_index::key (std::u8string_view s) {
+  std::error_code compilations_index::begin_object (parse_stack * const) {
+    return {};
+  }
+
+  std::error_code compilations_index::key (parse_stack * const stack, std::u8string_view const s) {
     if (std::optional<index::digest> const digest = uint128::from_hex_string (as_string_view (s))) {
-      return push_object_rule<compilation> (this, transaction_, names_, fragments_,
-                                            index::digest{*digest});
+      return this->push<compilation> (this, stack, ctxt_, transaction_, names_, *digest);
     }
     return error::bad_digest;
   }
 
-  // end object
-  // ~~~~~~~~~~
-  std::error_code compilations_index::end_object () {
-    return pop ();
+  std::error_code compilations_index::end_object (parse_stack * const stack) {
+    return this->pop (stack);
   }
 
 } // end namespace pstore::exchange::import_ns

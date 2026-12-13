@@ -30,28 +30,26 @@
 
 namespace pstore::exchange::import_ns {
 
+  /// A rule which parses the debug line header index: an object whose keys are digests and whose
+  /// values are the corresponding headers, base64 encoded.
   class debug_line_index final : public rule {
   public:
-    debug_line_index (not_null<context *> ctxt, not_null<transaction_base *> transaction);
-    debug_line_index (debug_line_index const &) = delete;
-    debug_line_index (debug_line_index &&) noexcept = delete;
+    using value_type = context;
 
-    ~debug_line_index () noexcept override = default;
-
-    debug_line_index & operator= (debug_line_index const &) = delete;
-    debug_line_index & operator= (debug_line_index &&) noexcept = delete;
+    debug_line_index (not_null<context *> ctxt, not_null<transaction_base *> transaction) noexcept;
 
     gsl::czstring name () const noexcept override;
 
-    std::error_code string_value (std::u8string_view s) override;
-    std::error_code key (std::u8string_view s) override;
-    std::error_code end_object () override;
+    std::error_code begin_object (parse_stack * stack) override;
+    std::error_code string_value (parse_stack * stack, std::u8string_view s) override;
+    std::error_code key (parse_stack * stack, std::u8string_view s) override;
+    std::error_code end_object (parse_stack * stack) override;
 
   private:
-    std::shared_ptr<index::debug_line_header_index> index_;
-    index::digest digest_;
-
     not_null<transaction_base *> transaction_;
+    index::digest digest_;
+    /// True once the object has started: a nested object is an error.
+    bool started_ = false;
   };
 
 } // end namespace pstore::exchange::import_ns

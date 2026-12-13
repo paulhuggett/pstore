@@ -18,6 +18,8 @@
 
 #include "pstore/exchange/import_strings.hpp"
 
+#include "pstore/exchange/import_rule.hpp"
+
 namespace pstore::exchange::import_ns {
 
   // lookup
@@ -32,7 +34,7 @@ namespace pstore::exchange::import_ns {
 
   // add string
   // ~~~~~~~~~~
-  std::error_code string_mapping::add_string (not_null<transaction_base *> const transaction,
+  std::error_code string_mapping::add_string (gsl::not_null<transaction_base *> const transaction,
                                               std::u8string_view str) {
     std::string const & x = strings_.emplace_back (as_string_view (str));
     auto const & s = views_.emplace_back (make_sstring_view (x));
@@ -50,7 +52,7 @@ namespace pstore::exchange::import_ns {
 
   // flush
   // ~~~~~
-  void string_mapping::flush (not_null<transaction_base *> const transaction) {
+  void string_mapping::flush (gsl::not_null<transaction_base *> const transaction) {
     adder_.flush (*transaction);
   }
 

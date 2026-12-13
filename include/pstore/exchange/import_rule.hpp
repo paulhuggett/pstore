@@ -14,8 +14,12 @@
 //
 //===----------------------------------------------------------------------===//
 /// \file import_rule.hpp
-/// \brief Declares the "rule" class which models a production in the import grammar and its
-/// interface with the JSON parser.
+/// \brief The connection between pstore's import grammar and peejay's rules library.
+///
+/// Each production in the import grammar is modelled by a rule derived from
+/// peejay::rules::rule<>. A peejay::rules::context holds the stack of active rules and passes each
+/// event from the JSON parser to the rule at the top of that stack. The importer class brings
+/// together that stack, the parser, and pstore's own import context.
 
 #ifndef PSTORE_EXCHANGE_IMPORT_RULE_HPP
 #define PSTORE_EXCHANGE_IMPORT_RULE_HPP
@@ -23,16 +27,19 @@
 // standard library
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <ranges>
-#include <sstream>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 
 // 3rd party
 #include "peejay/json.hpp"
+#include "peejay/rules/non_terminal_rule.hpp"
 
 // pstore
 #include "pstore/exchange/import_context.hpp"
-#include "pstore/os/logging.hpp"
+#include "pstore/support/uint128.hpp"
 
 namespace pstore::exchange::import_ns {
 
@@ -69,138 +76,109 @@ namespace pstore::exchange::import_ns {
            std::views::transform ([] (char const c) noexcept { return static_cast<char8_t> (c); });
   }
 
-  //*           _      *
-  //*  _ _ _  _| |___  *
-  //* | '_| || | / -_) *
-  //* |_|  \_,_|_\___| *
-  //*                  *
-  //-MARK: rule
-  /// This class models a production rule in the import grammar. Subclasses are used to
-  /// specialize for different classes of input (such as compilations, fragments, and so
-  /// on).
-  class rule {
+  /// The base class of each of the rules in the import grammar.
+  using rule = peejay::rules::rule<json_policies>;
+  /// The stack of active rules. Each of a rule's event handlers is passed a pointer to it.
+  using parse_stack = peejay::rules::context_base<json_policies>;
+  /// A list of the rules that a rule may push: the type of its `children` member.
+  template <typename... Rules>
+  using rule_list = peejay::type_list::type_list<Rules...>;
+
+  /// A base class for the rules which parse an object with a fixed set of properties.
+  template <std::size_t RequiredElements, std::size_t OptionalElements = 0,
+            typename... UserRules>
+  using object_rule =
+    peejay::rules::object_rule<json_policies, RequiredElements, OptionalElements, UserRules...>;
+  /// A base class for the rules which parse a string that names one of a set of values.
+  template <typename T, std::size_t Elements>
+  using enum_rule = peejay::rules::enum_rule<json_policies, T, Elements>;
+
+  /// A digest written as a string of hexadecimal digits. It is held in an arrayvec<> so that a
+  /// rule can contain it.
+  using digest_string = peejay::arrayvec<char8_t, 32>;
+  /// The rule which parses a digest_string.
+  using digest_string_rule = peejay::rules::string_rule<json_policies, digest_string>;
+
+  /// \param s  A digest written as a string of hexadecimal digits.
+  /// \returns The digest or std::nullopt if \p s is not a valid digest.
+  inline std::optional<uint128> decode_digest (digest_string const & s) {
+    return uint128::from_hex_string (as_string_view (std::u8string_view{s.data (), s.size ()}));
+  }
+
+  //*  _                     _             *
+  //* (_)_ __  _ __  ___ _ _| |_ ___ _ _   *
+  //* | | '  \| '_ \/ _ \ '_|  _/ -_) '_|  *
+  //* |_|_|_|_| .__/\___/_|  \__\___|_|    *
+  //*         |_|                          *
+  //-MARK: importer
+  /// An importer brings together the import context, the stack of rules which is driven by the
+  /// JSON parser, and the parser itself. Its interface follows that of the parser.
+  ///
+  /// \tparam Root  The rule which parses the top-level value. If it can be constructed from a
+  ///   pointer to the import context followed by the arguments passed to the importer's
+  ///   constructor then it is, otherwise it is constructed from those arguments alone.
+  template <typename Root>
+  class importer {
   public:
-    explicit rule (not_null<context *> const context) noexcept
-            : context_{context} {}
-    rule (rule const &) = delete;
-    rule (rule &&) noexcept = delete;
+    /// \param ctxt  The import context. It must outlive the importer.
+    /// \param args  Further arguments to be passed to the constructor of the root rule.
+    template <typename... Args>
+    explicit importer (not_null<context *> const ctxt, Args &&... args)
+            : importer (std::bool_constant<std::is_constructible_v<Root, not_null<context *>, Args...>>{},
+                        ctxt, std::forward<Args> (args)...) {}
+    importer (importer const &) = delete;
+    importer (importer &&) noexcept = delete;
 
-    virtual ~rule ();
+    ~importer () noexcept = default;
 
-    rule & operator= (rule const &) = delete;
-    rule & operator= (rule &&) noexcept = delete;
+    importer & operator= (importer const &) = delete;
+    importer & operator= (importer &&) noexcept = delete;
 
-    virtual gsl::czstring name () const noexcept = 0;
-
-    virtual std::error_code integer_value (std::int64_t value);
-    virtual std::error_code double_value (double value);
-    virtual std::error_code string_value (std::u8string_view value);
-    virtual std::error_code boolean_value (bool value);
-    virtual std::error_code null_value ();
-    virtual std::error_code begin_array ();
-    virtual std::error_code end_array ();
-    virtual std::error_code begin_object ();
-    virtual std::error_code key (std::u8string_view key);
-    virtual std::error_code end_object ();
-
-    /// Creates an instance of type T and pushes it onto the parse stack. The provided
-    /// arguments are forwarded to the T constructor in addition to the parse stack
-    /// itself.
-    ///
-    /// \tparam T  The type of the new rule to instantiate.
-    /// \tparam Args The types of the arguments for the constructor of type T.
-    /// \param args The parameters to be passed to the contructor of the new instance of
-    /// type T.
-    template <typename T, typename... Args>
-    std::error_code push (Args... args) {
-      context_->stack.push (std::make_unique<T> (context_, args...));
-      this->log_top (true);
-      return {};
+    /// Parses a range of input. An exception thrown by one of the rules is propagated to the
+    /// caller.
+    /// \param src  The range of UTF-8 code units to be parsed.
+    /// \returns *this.
+    template <typename Range>
+    importer & input (Range && src) {
+      parser_.input (std::forward<Range> (src));
+      ctxt_->rethrow_exception ();
+      return *this;
+    }
+    /// Informs the parser that the input is complete. An exception thrown by one of the rules
+    /// is propagated to the caller.
+    /// \returns *this.
+    importer & eof () {
+      parser_.eof ();
+      ctxt_->rethrow_exception ();
+      return *this;
     }
 
-  protected:
-    /// Removes the top-most element from the parse stack and replaces it with a newly
-    /// instantiated object.
-    ///
-    /// \tparam T  The type of the new rule to instantiate.
-    /// \tparam Args The types of the arguments for the constructor of type T.
-    /// \param args The parameters to be passed to the contructor of the new instance of
-    ///   type T.
-    template <typename T, typename... Args>
-    std::error_code replace_top (Args... args) {
-      auto p = std::make_unique<T> (context_, args...);
-      this->log_top (false);
-      // Remember the context pointer before we destroy 'this'.
-      auto * const context = this->get_context ();
-      context->stack.pop (); // Destroys this object.
-      context->stack.push (std::move (p));
-      this->log_top (true);
-      return {};
+    [[nodiscard]] bool has_error () const noexcept { return parser_.has_error (); }
+    [[nodiscard]] std::error_code const & last_error () const noexcept {
+      return parser_.last_error ();
     }
-
-    /// Removes the top-most element from the parse stack and returns "no-error".
-    /// This member function is usually called to signal the end of the current grammar
-    /// rule.
-    std::error_code pop () {
-      this->log_top (false);
-      context_->stack.pop ();
-      return {};
-    }
-
-    context * get_context () noexcept { return context_; }
+    /// \returns The position in the input of the most recently processed code unit.
+    [[nodiscard]] auto input_pos () const noexcept { return parser_.input_pos (); }
+    /// \returns The position in the input of the most recently matched token.
+    [[nodiscard]] auto pos () const noexcept { return parser_.pos (); }
 
   private:
-    void log_top (bool const is_push) const {
-      if (logging_enabled ()) {
-        this->log_top_impl (is_push);
-      }
-    }
+    using rules_type = peejay::rules::context<json_policies, Root>;
 
-    void log_top_impl (bool is_push) const;
+    template <typename... Args>
+    importer (std::true_type, not_null<context *> const ctxt, Args &&... args)
+            : ctxt_{ctxt}
+            , rules_{ctxt, std::forward<Args> (args)...}
+            , parser_{rules_.make_parser ()} {}
+    template <typename... Args>
+    importer (std::false_type, not_null<context *> const ctxt, Args &&... args)
+            : ctxt_{ctxt}
+            , rules_{std::forward<Args> (args)...}
+            , parser_{rules_.make_parser ()} {}
 
-    not_null<context *> const context_;
-  };
-
-
-  //-MARK: callbacks
-  /// Implements the callback interface required by the JSON parser. Each member function
-  /// forwards to the top-most element on the parse-stack (an instance of a subclass of
-  /// pstore::exchange::import::rule).
-  class callbacks {
-  public:
-    using policies = json_policies;
-    constexpr void result () const noexcept { /* There is no result! */ }
-
-    template <typename Rule, typename... Args>
-    static callbacks make (gsl::not_null<database *> const db, Args... args) {
-      auto ctxt = std::make_shared<context> (db);
-      return {ctxt, std::make_unique<Rule> (ctxt.get (), args...)};
-    }
-
-    std::shared_ptr<context> & get_context () { return context_; }
-
-    std::error_code integer_value (std::int64_t const v) { return top ()->integer_value (v); }
-    std::error_code float_value (double const v) { return top ()->double_value (v); }
-    std::error_code string_value (std::u8string_view v) { return top ()->string_value (v); }
-    std::error_code boolean_value (bool const v) { return top ()->boolean_value (v); }
-    std::error_code null_value () { return top ()->null_value (); }
-    std::error_code begin_array () { return top ()->begin_array (); }
-    std::error_code end_array () { return top ()->end_array (); }
-    std::error_code begin_object () { return top ()->begin_object (); }
-    std::error_code key (std::u8string_view k) { return top ()->key (k); }
-    std::error_code end_object () { return top ()->end_object (); }
-
-  private:
-    callbacks (std::shared_ptr<context> const & ctxt, std::unique_ptr<rule> && root)
-            : context_{ctxt} {
-      context_->stack.push (std::move (root));
-    }
-
-    std::unique_ptr<rule> & top () {
-      PSTORE_ASSERT (!context_->stack.empty ());
-      return context_->stack.top ();
-    }
-    std::shared_ptr<context> context_;
+    not_null<context *> ctxt_;
+    rules_type rules_;
+    decltype (std::declval<rules_type &> ().make_parser ()) parser_;
   };
 
 } // end namespace pstore::exchange::import_ns

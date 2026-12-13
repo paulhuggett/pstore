@@ -19,42 +19,31 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_ROOT_HPP
 #define PSTORE_EXCHANGE_IMPORT_ROOT_HPP
 
-// 3rd party
-#include "peejay/json.hpp"
+#include "pstore/core/uuid.hpp"
+#include "pstore/exchange/import_transaction.hpp"
+#include "pstore/exchange/import_uuid.hpp"
 
-// pstore
-#include "pstore/exchange/import_rule.hpp"
+namespace pstore::exchange::import_ns {
 
-namespace pstore {
+  /// The rule which parses the top-level object of a pstore exchange file.
+  class root final : public object_rule<3, 0, uuid_rule, transactions_rule> {
+  public:
+    using value_type = context;
 
-  class database;
+    explicit root (not_null<context *> ctxt);
 
-  namespace exchange::import_ns {
+    gsl::czstring name () const noexcept override;
+    std::error_code end_object (parse_stack * stack) noexcept override;
 
-    class root final : public rule {
-    public:
-      explicit root (not_null<context *> const ctxt) noexcept
-              : rule (ctxt) {}
-      root (root const &) = delete;
-      root (root &&) noexcept = delete;
-      ~root () noexcept override = default;
+  private:
+    not_null<context *> ctxt_;
+    std::uint64_t version_ = 0;
+    uuid id_;
+  };
 
-      root & operator= (root const &) = delete;
-      root & operator= (root &&) noexcept = delete;
+  /// An importer which reads a complete pstore exchange file.
+  using root_importer = importer<root>;
 
-      gsl::czstring name () const noexcept override;
-      std::error_code begin_object () override;
-
-    private:
-      std::error_code apply_patches ();
-    };
-
-    /// Creates a JSON parser instance which will consume pstore exchange input.
-    /// \param db  The database into which the imported data will be written.
-    /// \returns A JSON parser instance.
-    peejay::parser<callbacks> create_parser (database & db);
-
-  } // end namespace exchange::import_ns
-} // end namespace pstore
+} // end namespace pstore::exchange::import_ns
 
 #endif // PSTORE_EXCHANGE_IMPORT_ROOT_HPP

@@ -44,7 +44,6 @@ set (
   import_section_to_importer.hpp
   import_strings_array.hpp
   import_strings.hpp
-  import_terminals.hpp
   import_transaction.hpp
   import_uuid.hpp
 )
@@ -64,10 +63,8 @@ set (
   import_fixups.cpp
   import_fragment.cpp
   import_root.cpp
-  import_rule.cpp
   import_strings.cpp
   import_strings_array.cpp
-  import_terminals.cpp
   import_uuid.cpp
 )
 

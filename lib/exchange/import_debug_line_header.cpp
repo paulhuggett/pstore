@@ -24,22 +24,23 @@
 namespace pstore::exchange::import_ns {
 
   // (ctor)
-  // ~~~~~~
-  debug_line_index::debug_line_index (not_null<context *> const ctxt,
-                                      not_null<transaction_base *> const transaction)
-          : rule (ctxt)
-          , index_{index::get_index<trailer::indices::debug_line_header> (transaction->db ())}
-          , transaction_{transaction} {}
+  debug_line_index::debug_line_index (not_null<context *> const,
+                                      not_null<transaction_base *> const transaction) noexcept
+          : transaction_{transaction} {}
 
-  // name
-  // ~~~~
   gsl::czstring debug_line_index::name () const noexcept {
     return "debug line index";
   }
 
-  // string value
-  // ~~~~~~~~~~~~
-  std::error_code debug_line_index::string_value (std::u8string_view s) {
+  std::error_code debug_line_index::begin_object (parse_stack * const stack) {
+    if (started_) {
+      return rule::begin_object (stack);
+    }
+    started_ = true;
+    return {};
+  }
+
+  std::error_code debug_line_index::string_value (parse_stack * const, std::u8string_view s) {
     // Decode the received string to get the raw binary.
     std::vector<std::uint8_t> data;
     if (!from_base64 (std::begin (s), std::end (s), std::back_inserter (data))) {
@@ -55,14 +56,13 @@ namespace pstore::exchange::import_ns {
     std::copy (std::begin (data), std::end (data), out.get ());
 
     // Add an index entry for this data.
-    index_->insert (*transaction_,
-                    std::make_pair (digest_, extent<std::uint8_t>{where, data.size ()}));
+    auto const index = index::get_index<trailer::indices::debug_line_header> (transaction_->db ());
+    index->insert (*transaction_,
+                   std::make_pair (digest_, extent<std::uint8_t>{where, data.size ()}));
     return {};
   }
 
-  // key
-  // ~~~
-  std::error_code debug_line_index::key (std::u8string_view s) {
+  std::error_code debug_line_index::key (parse_stack * const, std::u8string_view s) {
     if (std::optional<uint128> const digest = uint128::from_hex_string (as_string_view (s))) {
       digest_ = *digest;
       return {};
@@ -70,10 +70,8 @@ namespace pstore::exchange::import_ns {
     return error::bad_digest;
   }
 
-  // end object
-  // ~~~~~~~~~~
-  std::error_code debug_line_index::end_object () {
-    return pop ();
+  std::error_code debug_line_index::end_object (parse_stack * const stack) {
+    return this->pop (stack);
   }
 
 } // end namespace pstore::exchange::import_ns

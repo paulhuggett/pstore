@@ -82,7 +82,8 @@ int main (int argc, char * argv[]) {
       return EXIT_FAILURE;
     }
 
-    auto parser = pstore::exchange::import_ns::create_parser (db);
+    pstore::exchange::import_ns::context ctxt{&db};
+    pstore::exchange::import_ns::root_importer parser{&ctxt};
 
     auto const report_error = [&] () {
       error_stream << pstore::utf::to_native_string (input_name (json_source))

@@ -26,12 +26,15 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_STRINGS_HPP
 #define PSTORE_EXCHANGE_IMPORT_STRINGS_HPP
 
+#include <list>
+#include <string_view>
 #include <unordered_map>
 
 #include "pstore/core/hamt_set.hpp"
 #include "pstore/core/index_types.hpp"
 #include "pstore/exchange/import_error.hpp"
-#include "pstore/exchange/import_rule.hpp"
+#include "pstore/adt/error_or.hpp"
+#include "pstore/support/gsl.hpp"
 
 namespace pstore::exchange::import_ns {
 
@@ -46,9 +49,10 @@ namespace pstore::exchange::import_ns {
     string_mapping & operator= (string_mapping const &) = delete;
     string_mapping & operator= (string_mapping &&) noexcept = delete;
 
-    std::error_code add_string (not_null<transaction_base *> transaction, std::u8string_view str);
+    std::error_code add_string (gsl::not_null<transaction_base *> transaction,
+                                std::u8string_view str);
 
-    void flush (not_null<transaction_base *> transaction);
+    void flush (gsl::not_null<transaction_base *> transaction);
 
     error_or<typed_address<indirect_string>> lookup (std::uint64_t index) const;
     std::size_t size () const noexcept {

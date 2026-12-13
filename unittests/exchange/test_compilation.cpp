@@ -43,44 +43,28 @@ namespace {
   using transaction_lock = std::unique_lock<mock_mutex>;
   using transaction = pstore::transaction<transaction_lock>;
 
-  template <typename ImportRule, typename... Args>
-  auto make_json_array_parser (pstore::database * const db, Args... args)
-    -> peejay::parser<pstore::exchange::import_ns::callbacks> {
-    using namespace pstore::exchange::import_ns;
-    return peejay::make_parser (callbacks::make<array_rule<ImportRule, Args...>> (db, args...));
-  }
-
-  template <typename ImportRule, typename... Args>
-  auto make_json_object_parser (pstore::database * const db, Args... args)
-    -> peejay::parser<pstore::exchange::import_ns::callbacks> {
-    using namespace pstore::exchange::import_ns;
-    return peejay::make_parser (callbacks::make<object_rule<ImportRule, Args...>> (db, args...));
-  }
-
+  using pstore::exchange::import_ns::context;
+  using pstore::exchange::import_ns::importer;
+  using pstore::exchange::import_ns::string_mapping;
 
   // Parse the exported strings JSON. The resulting index-to-string mappings are then available
   // via imported_names.
-  decltype (auto)
-  import_strings_parser (transaction * const transaction,
-                         pstore::exchange::import_ns::string_mapping * const names) {
-    return make_json_array_parser<pstore::exchange::import_ns::strings_array_members> (
-      &transaction->db (), transaction, names);
+  auto import_strings_parser (context * const ctxt, transaction * const transaction,
+                              string_mapping * const names) {
+    return importer<pstore::exchange::import_ns::strings_array>{ctxt, transaction, names};
   }
 
-  decltype (auto) import_fragment_parser (transaction * const transaction,
-                                          pstore::exchange::import_ns::string_mapping * const names,
-                                          pstore::index::digest const * const digest) {
-    return make_json_object_parser<pstore::exchange::import_ns::fragment_sections> (
-      &transaction->db (), transaction, names, digest);
+  auto import_fragment_parser (context * const ctxt, transaction * const transaction,
+                               string_mapping const * const names,
+                               pstore::index::digest const & digest) {
+    return importer<pstore::exchange::import_ns::fragment_sections>{ctxt, transaction, names,
+                                                                     digest};
   }
 
-  decltype (auto)
-  import_compilation_parser (transaction * const transaction,
-                             pstore::exchange::import_ns::string_mapping * const names,
-                             std::shared_ptr<pstore::index::fragment_index> const & fragment_index,
-                             pstore::index::digest const & digest) {
-    return make_json_object_parser<pstore::exchange::import_ns::compilation> (
-      &transaction->db (), transaction, names, std::cref (fragment_index), std::cref (digest));
+  auto import_compilation_parser (context * const ctxt, transaction * const transaction,
+                                  string_mapping const * const names,
+                                  pstore::index::digest const & digest) {
+    return importer<pstore::exchange::import_ns::compilation>{ctxt, transaction, names, digest};
   }
 
 
@@ -104,6 +88,7 @@ namespace {
 
     in_memory_store import_store_;
     pstore::database import_db_;
+    context ctxt_{&import_db_};
   };
 
 
@@ -171,15 +156,13 @@ TEST_F (ExchangeCompilation, Empty) {
   {
     mock_mutex mutex;
     auto transaction = begin (import_db_, transaction_lock{mutex});
-    auto name_parser = import_strings_parser (&transaction, &imported_names);
+    auto name_parser = import_strings_parser (&ctxt_, &transaction, &imported_names);
     this->parse (name_parser, exported_names_stream.str ());
     ASSERT_FALSE (name_parser.has_error ())
       << json_error (name_parser) << exported_names_stream.str ();
 
-    auto const fragment_index =
-      pstore::index::get_index<pstore::trailer::indices::fragment> (import_db_);
     auto compilation_parser =
-      import_compilation_parser (&transaction, &imported_names, fragment_index, compilation_digest);
+      import_compilation_parser (&ctxt_, &transaction, &imported_names, compilation_digest);
     this->parse (compilation_parser, exported_compilation_stream.str ());
     ASSERT_FALSE (compilation_parser.has_error ())
       << json_error (compilation_parser) << exported_compilation_stream.str ();
@@ -258,22 +241,20 @@ TEST_F (ExchangeCompilation, TwoDefinitions) {
 
   import_ns::string_mapping imported_names;
   {
-    auto name_parser = import_strings_parser (&transaction, &imported_names);
+    auto name_parser = import_strings_parser (&ctxt_, &transaction, &imported_names);
     this->parse (name_parser, exported_names_stream.str ());
     ASSERT_FALSE (name_parser.has_error ())
       << json_error (name_parser) << exported_names_stream.str ();
   }
   {
-    auto fragment_parser = import_fragment_parser (&transaction, &imported_names, &fragment_digest);
+    auto fragment_parser = import_fragment_parser (&ctxt_, &transaction, &imported_names, fragment_digest);
     this->parse (fragment_parser, exported_fragment_stream.str ());
     ASSERT_FALSE (fragment_parser.has_error ())
       << json_error (fragment_parser) << exported_fragment_stream.str ();
   }
   {
-    auto const fragment_index =
-      pstore::index::get_index<pstore::trailer::indices::fragment> (import_db_);
     auto compilation_parser =
-      import_compilation_parser (&transaction, &imported_names, fragment_index, compilation_digest);
+      import_compilation_parser (&ctxt_, &transaction, &imported_names, compilation_digest);
     this->parse (compilation_parser, exported_compilation_stream.str ());
     ASSERT_FALSE (compilation_parser.has_error ())
       << json_error (compilation_parser) << exported_compilation_stream.str ();
@@ -316,13 +297,11 @@ TEST_F (ExchangeCompilation, MissingTriple) {
   mock_mutex mutex;
   auto transaction = begin (import_db_, transaction_lock{mutex});
 
-  auto const fragment_index =
-    pstore::index::get_index<pstore::trailer::indices::fragment> (import_db_);
   auto compilation_parser =
-    import_compilation_parser (&transaction, &imported_names, fragment_index, compilation_digest);
+    import_compilation_parser (&ctxt_, &transaction, &imported_names, compilation_digest);
   this->parse (compilation_parser, compilation);
   EXPECT_EQ (compilation_parser.last_error (),
-             make_error_code (pstore::exchange::import_ns::error::incomplete_compilation_object));
+             make_error_code (peejay::rules::error::incomplete_object));
 
   transaction.commit ();
 }
@@ -336,17 +315,15 @@ TEST_F (ExchangeCompilation, MissingDefinitions) {
 
   mock_mutex mutex;
   auto transaction = begin (import_db_, transaction_lock{mutex});
-  auto name_parser = import_strings_parser (&transaction, &imported_names);
+  auto name_parser = import_strings_parser (&ctxt_, &transaction, &imported_names);
   this->parse (name_parser, names);
   ASSERT_FALSE (name_parser.has_error ()) << json_error (name_parser) << names;
 
-  auto const fragment_index =
-    pstore::index::get_index<pstore::trailer::indices::fragment> (import_db_);
   auto compilation_parser =
-    import_compilation_parser (&transaction, &imported_names, fragment_index, compilation_digest);
+    import_compilation_parser (&ctxt_, &transaction, &imported_names, compilation_digest);
   this->parse (compilation_parser, compilation);
   EXPECT_EQ (compilation_parser.last_error (),
-             make_error_code (pstore::exchange::import_ns::error::incomplete_compilation_object));
+             make_error_code (peejay::rules::error::incomplete_object));
 
   transaction.commit ();
 }

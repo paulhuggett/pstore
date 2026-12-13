@@ -22,126 +22,155 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_GENERIC_SECTION_HPP
 #define PSTORE_EXCHANGE_IMPORT_GENERIC_SECTION_HPP
 
+#include <array>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <type_traits>
+
 #include "pstore/exchange/import_fixups.hpp"
-#include "pstore/exchange/import_non_terminals.hpp"
 #include "pstore/support/base64.hpp"
+#include "pstore/support/aligned.hpp"
 
 namespace pstore::exchange::import_ns {
 
-  //*                        _                 _   _           *
-  //*  __ _ ___ _ _  ___ _ _(_)__   ___ ___ __| |_(_)___ _ _   *
-  //* / _` / -_) ' \/ -_) '_| / _| (_-</ -_) _|  _| / _ \ ' \  *
-  //* \__, \___|_||_\___|_| |_\__| /__/\___\__|\__|_\___/_||_| *
-  //* |___/                                                    *
-  //-MARK: generic section
-  template <typename OutputIterator>
-  class generic_section : public rule {
+  //-MARK: section data
+  /// A rule which decodes a base64 string into the data of a section.
+  class section_data_rule final : public rule {
   public:
+    using value_type = decltype (repo::section_content::data);
+
+    explicit section_data_rule (not_null<value_type *> const data) noexcept
+            : data_{data} {}
+
+    gsl::czstring name () const noexcept override { return "section data"; }
+    std::error_code string_value (parse_stack * const stack,
+                                  std::u8string_view const str) override {
+      data_->clear ();
+      if (!from_base64 (std::begin (str), std::end (str), std::back_inserter (*data_))) {
+        return error::bad_base64_data;
+      }
+      return this->pop (stack);
+    }
+
+  private:
+    not_null<value_type *> data_;
+  };
+
+  /// Records the kind and alignment of a section in \p content.
+  ///
+  /// \param content  The section content to be updated.
+  /// \param kind  The kind of the section.
+  /// \param align  The section's alignment.
+  /// \returns An error if \p align is not a power of two or is too large.
+  inline std::error_code set_section_kind_and_alignment (repo::section_content * const content,
+                                                         repo::section_kind const kind,
+                                                         std::uint64_t const align) {
+    if (!is_power_of_two (align)) {
+      return error::alignment_must_be_power_of_2;
+    }
+    using align_type = decltype (content->align);
+    static_assert (std::is_unsigned_v<align_type>, "Expected alignment to be unsigned");
+    if (align > std::numeric_limits<align_type>::max ()) {
+      return error::alignment_is_too_great;
+    }
+    content->kind = kind;
+    content->align = static_cast<align_type> (align);
+    return {};
+  }
+
+  //-MARK: generic section
+  /// The base class of the rules which parse a generic section.
+  using generic_section_object = object_rule<2, 3, section_data_rule, internal_fixups_rule,
+                                             external_fixups_rule, digest_string_rule>;
+
+  /// The state shared by the rules which parse a section whose contents are represented by
+  /// repo::generic_section.
+  ///
+  /// \tparam OutputIterator  An output iterator to which the creation dispatcher for the new
+  ///   section is written.
+  template <typename OutputIterator>
+  struct generic_section_state {
+    using property = generic_section_object::property;
+
+    generic_section_state (not_null<context *> const ctxt_, repo::section_kind const kind_,
+                           not_null<string_mapping const *> const names,
+                           not_null<repo::section_content *> const content_,
+                           not_null<OutputIterator *> const out_) noexcept
+            : ctxt{ctxt_}
+            , kind{kind_}
+            , content{content_}
+            , out{out_}
+            , ifixups{ctxt_, &content_->ifixups}
+            , xfixups{ctxt_, names, &content_->xfixups} {}
+
+    /// \param extra  Required properties in addition to those of a generic section.
+    /// \returns The required properties of the section.
+    template <std::size_t Size>
+    std::array<property, Size + 1> required (std::array<property, Size> const & extra) {
+      std::array<property, Size + 1> result;
+      result[0] = property{u8"data", &content->data};
+      std::ranges::copy (extra, std::next (std::begin (result)));
+      return result;
+    }
+    /// \returns The optional properties of the section. The alignment may be omitted if it is 1
+    ///   and the fixups if there are none.
+    std::array<property, 3> optional () {
+      return {property{u8"align", &align}, property{u8"ifixups", &ifixups},
+              property{u8"xfixups", &xfixups}};
+    }
+
+    not_null<context *> ctxt;
+    repo::section_kind kind;
+    not_null<repo::section_content *> content;
+    not_null<OutputIterator *> out;
+    /// The 'align' key may be omitted if the alignment is 1.
+    std::uint64_t align = 1U;
+    internal_fixups_target ifixups;
+    external_fixups_target xfixups;
+  };
+
+  /// A rule which parses a section whose contents are represented by repo::generic_section.
+  ///
+  /// \tparam OutputIterator  An output iterator to which the creation dispatcher for the new
+  ///   section is written.
+  template <typename OutputIterator>
+  class generic_section final : public generic_section_object {
+  public:
+    using value_type = repo::section_content;
+
     generic_section (not_null<context *> const ctxt, repo::section_kind const kind,
                      not_null<string_mapping const *> const names,
                      not_null<repo::section_content *> const content,
-                     not_null<OutputIterator *> const out) noexcept
-            : rule (ctxt)
-            , kind_{kind}
-            , names_{names}
-            , content_{content}
-            , out_{out} {}
-
-    generic_section (generic_section const &) = delete;
-    generic_section (generic_section &&) noexcept = delete;
-
-    ~generic_section () noexcept override = default;
-
-    generic_section & operator= (generic_section const &) = delete;
-    generic_section & operator= (generic_section &&) noexcept = delete;
+                     not_null<OutputIterator *> const out)
+            : state_{ctxt, kind, names, content, out} {
+      this->set_properties (state_.required (std::array<property, 0>{}), state_.optional ());
+    }
 
     gsl::czstring name () const noexcept override { return "generic section"; }
-    std::error_code key (std::u8string_view k) override;
-    std::error_code end_object () override;
-
-  protected:
-    error_or<repo::section_content *> content_object ();
+    std::error_code end_object (parse_stack * stack) noexcept override;
 
   private:
-    repo::section_kind const kind_;
-    not_null<string_mapping const *> const names_;
-    not_null<repo::section_content *> const content_;
-    not_null<OutputIterator *> const out_;
-
-    enum { align, data, ifixups, xfixups };
-    std::bitset<xfixups + 1> seen_;
-
-    std::string data_;
-    std::uint64_t align_ = 1U;
+    generic_section_state<OutputIterator> state_;
   };
 
-  // key
-  // ~~~
   template <typename OutputIterator>
-  std::error_code generic_section<OutputIterator>::key (std::u8string_view k) {
-    if (k == u8"data") {
-      seen_[data] = true; // string (ascii85)
-      return this->push<string_rule> (&data_);
+  std::error_code generic_section<OutputIterator>::end_object (parse_stack * const stack) noexcept {
+    // Copy the values that we need: the base class pops this rule if the object is complete.
+    auto const state = state_;
+    if (std::error_code const erc = generic_section_object::end_object (stack)) {
+      return erc;
     }
-    if (k == u8"align") {
-      seen_[align] = true; // integer
-      return this->push<uinteger_rule> (&align_);
-    }
-    if (k == u8"ifixups") {
-      seen_[ifixups] = true;
-      return push_array_rule<ifixups_object> (this, names_, &content_->ifixups);
-    }
-    if (k == u8"xfixups") {
-      seen_[xfixups] = true;
-      return push_array_rule<xfixups_object> (this, names_, &content_->xfixups);
-    }
-    return error::unrecognized_section_object_key;
-  }
-
-  // content object
-  // ~~~~~~~~~~~~~~
-  template <typename OutputIterator>
-  error_or<repo::section_content *> generic_section<OutputIterator>::content_object () {
-    using return_type = error_or<repo::section_content *>;
-
-    // The alignment field may be omitted if it is 1.
-    seen_[align] = true;
-    // We allow either or both of the internal and external fixup keys to be omitted if
-    // their respective contents are empty.
-    seen_[ifixups] = true;
-    seen_[xfixups] = true;
-
-    // Issue an error is any of the required fields were missing.
-    if (!seen_.all ()) {
-      return return_type{error::generic_section_was_incomplete};
-    }
-    if (!is_power_of_two (align_)) {
-      return return_type{error::alignment_must_be_power_of_2};
-    }
-    using align_type = decltype (content_->align);
-    static_assert (std::is_unsigned<align_type>::value, "Expected alignment to be unsigned");
-    if (align_ > std::numeric_limits<align_type>::max ()) {
-      return return_type{error::alignment_is_too_great};
-    }
-    content_->kind = kind_;
-    content_->align = static_cast<align_type> (align_);
-    if (!from_base64 (std::begin (data_), std::end (data_), std::back_inserter (content_->data))) {
-      return return_type{error::bad_base64_data};
-    }
-    return return_type{content_};
-  }
-
-  // end object
-  // ~~~~~~~~~~
-  template <typename OutputIterator>
-  std::error_code generic_section<OutputIterator>::end_object () {
-    error_or<repo::section_content *> const c = this->content_object ();
-    if (!c) {
-      return c.get_error ();
-    }
-    *out_ = std::make_unique<repo::section_to_creation_dispatcher<repo::generic_section>::type> (
-      kind_, c.get ());
-    return pop ();
+    return state.ctxt->call_noexcept ([&] () -> std::error_code {
+      if (std::error_code const erc =
+            set_section_kind_and_alignment (state.content, state.kind, state.align)) {
+        return erc;
+      }
+      *state.out =
+        std::make_unique<repo::section_to_creation_dispatcher<repo::generic_section>::type> (
+          state.kind, state.content.get ());
+      return {};
+    });
   }
 
 } // end namespace pstore::exchange::import_ns

@@ -23,7 +23,6 @@
 
 // 3rd party includes
 #include <gtest/gtest.h>
-#include "peejay/json.hpp"
 
 // pstore includes
 #include "pstore/core/database.hpp"
@@ -31,7 +30,6 @@
 #include "pstore/exchange/export_strings.hpp"
 #include "pstore/exchange/import_strings_array.hpp"
 #include "pstore/support/gsl.hpp"
-#include "pstore/exchange/import_non_terminals.hpp"
 
 // Local includes
 #include "add_export_strings.hpp"
@@ -59,22 +57,16 @@ namespace {
 
     in_memory_store import_store_;
     pstore::database import_db_;
+    pstore::exchange::import_ns::context ctxt_{&import_db_};
   };
-
-  template <typename ImportRule, typename... Args>
-  peejay::parser<pstore::exchange::import_ns::callbacks>
-  make_json_array_parser (pstore::database * const db, Args... args) {
-    using namespace pstore::exchange::import_ns;
-    return peejay::make_parser (callbacks::make<array_rule<ImportRule, Args...>> (db, args...));
-  }
 
   // Parse the exported strings JSON. The resulting index-to-string mappings are then available
   // via 'names'.
-  decltype (auto)
-  import_strings_parser (transaction * const transaction,
-                         pstore::exchange::import_ns::string_mapping * const names) {
-    return make_json_array_parser<pstore::exchange::import_ns::strings_array_members> (
-      &transaction->db (), transaction, names);
+  auto import_strings_parser (pstore::exchange::import_ns::context * const ctxt,
+                              transaction * const transaction,
+                              pstore::exchange::import_ns::string_mapping * const names) {
+    using namespace pstore::exchange::import_ns;
+    return importer<strings_array>{ctxt, transaction, names};
   }
 
 } // end anonymous namespace
@@ -101,7 +93,7 @@ TEST_F (ExchangePaths, ImportEmpty) {
 
   pstore::exchange::import_ns::string_mapping imported_paths;
   {
-    auto name_parser = import_strings_parser (&transaction, &imported_paths);
+    auto name_parser = import_strings_parser (&ctxt_, &transaction, &imported_paths);
     name_parser.input (pstore::exchange::import_ns::as_u8_view (exported_paths)).eof ();
     ASSERT_FALSE (name_parser.has_error ()) << json_error (name_parser) << exported_paths;
   }
@@ -142,7 +134,7 @@ TEST_F (ExchangePaths, RoundTripForTwoPaths) {
     mock_mutex mutex;
     auto transaction = begin (import_db_, transaction_lock{mutex});
     {
-      auto name_parser = import_strings_parser (&transaction, &imported_names);
+      auto name_parser = import_strings_parser (&ctxt_, &transaction, &imported_names);
       name_parser.input (pstore::exchange::import_ns::as_u8_view (exported_names_stream.str ()))
         .eof ();
       ASSERT_FALSE (name_parser.has_error ())

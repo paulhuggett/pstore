@@ -22,27 +22,22 @@
 
 // 3rd party includes
 #include <gmock/gmock.h>
-#include "peejay/json.hpp"
 
 // pstore includes
 #include "pstore/adt/sstring_view.hpp"
 #include "pstore/exchange/export_ostream.hpp"
 #include "pstore/exchange/import_error.hpp"
 #include "pstore/exchange/import_rule.hpp"
-#include "pstore/exchange/import_non_terminals.hpp"
 #include "pstore/exchange/import_strings_array.hpp"
 
 // Local includes
 #include "add_export_strings.hpp"
 #include "compare_external_fixups.hpp"
+#include "parse_result.hpp"
 
 namespace {
 
   using internal_fixup_collection = std::vector<pstore::repo::internal_fixup>;
-  using internal_fixup_array_root =
-    pstore::exchange::import_ns::array_rule<pstore::exchange::import_ns::ifixups_object,
-                                            pstore::exchange::import_ns::string_mapping *,
-                                            internal_fixup_collection *>;
 
   class ExchangeSectionFixups : public ::testing::Test {
   public:
@@ -57,6 +52,7 @@ namespace {
 
   protected:
     pstore::database db_;
+    pstore::exchange::import_ns::context ctxt_{&db_};
   };
 
 } // end anonymous namespace
@@ -70,16 +66,11 @@ TEST_F (ExchangeSectionFixups, RoundTripInternalEmpty) {
   emit_internal_fixups (os, pstore::exchange::export_ns::indent{}, std::begin (ifixups),
                         std::end (ifixups));
 
-  // Setup the parse.
-  pstore::exchange::import_ns::string_mapping names;
-  internal_fixup_collection imported_ifixups;
-  auto parser =
-    peejay::make_parser (pstore::exchange::import_ns::callbacks::make<internal_fixup_array_root> (
-      &db_, &names, &imported_ifixups));
-
   // Import the data that we just exported.
-  parser.input (pstore::exchange::import_ns::as_u8_view (os.str ()));
-  parser.eof ();
+  using namespace pstore::exchange::import_ns;
+  internal_fixup_collection imported_ifixups;
+  internal_fixups_target target{&ctxt_, &imported_ifixups};
+  auto const parser = parse_with<internal_fixups_rule> (&ctxt_, os.str (), &target);
 
   // Check the result.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -102,16 +93,11 @@ TEST_F (ExchangeSectionFixups, RoundTripInternalCollection) {
   emit_internal_fixups (os, pstore::exchange::export_ns::indent{}, std::begin (ifixups),
                         std::end (ifixups));
 
-  // Setup the parse.
-  pstore::exchange::import_ns::string_mapping imported_names;
-  internal_fixup_collection imported_ifixups;
-  auto parser =
-    peejay::make_parser (pstore::exchange::import_ns::callbacks::make<internal_fixup_array_root> (
-      &db_, &imported_names, &imported_ifixups));
-
   // Import the data that we just exported.
-  parser.input (pstore::exchange::import_ns::as_u8_view (os.str ()));
-  parser.eof ();
+  using namespace pstore::exchange::import_ns;
+  internal_fixup_collection imported_ifixups;
+  internal_fixups_target target{&ctxt_, &imported_ifixups};
+  auto const parser = parse_with<internal_fixups_rule> (&ctxt_, os.str (), &target);
 
   // Check that we got back what we started with.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -135,16 +121,14 @@ namespace {
       db_.set_vacuum_mode (pstore::database::vacuum_mode::disabled);
     }
 
-    decltype (auto) parse (std::string const & src,
-                           not_null<internal_fixup_collection *> const fixups) {
+    parse_result parse (std::string const & src,
+                        not_null<internal_fixup_collection *> const fixups) {
       using namespace pstore::exchange::import_ns;
-      string_mapping names;
-      auto parser = peejay::make_parser (callbacks::make<ifixups_object> (&db_, &names, fixups));
-      parser.input (pstore::exchange::import_ns::as_u8_view (src)).eof ();
-      return parser;
+      internal_fixups_target const target{&ctxt_, fixups};
+      return parse_with<internal_fixup> (&ctxt_, src, &target);
     }
 
-    decltype (auto) parse (std::string const & src) {
+    parse_result parse (std::string const & src) {
       internal_fixup_collection fixups;
       return parse (src, &fixups);
     }
@@ -154,6 +138,7 @@ namespace {
 
   protected:
     pstore::database db_;
+    pstore::exchange::import_ns::context ctxt_{&db_};
   };
 
 
@@ -197,7 +182,7 @@ TEST_F (InternalFixupMembersImport, SectionErrors) {
     auto const & parser1 = this->parse (R"({ "type":17, "offset":19, "addend":23 })");
     ASSERT_TRUE (parser1.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser1.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::ifixup_object_was_incomplete));
+               make_error_code (peejay::rules::error::incomplete_object));
   }
   // Section key has an unknown value.
   {
@@ -205,7 +190,7 @@ TEST_F (InternalFixupMembersImport, SectionErrors) {
       this->parse (R"({ "section":"bad", "type":17, "offset":19, "addend":23 })");
     EXPECT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::unknown_section_name));
+               make_error_code (peejay::rules::error::unrecognized_enumerator));
   }
   // Section key has the wrong type.
   {
@@ -213,7 +198,7 @@ TEST_F (InternalFixupMembersImport, SectionErrors) {
       this->parse (R"({ "section":false, "type":17, "offset":19, "addend":23 })");
     EXPECT_TRUE (parser3.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser3.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+               make_error_code (peejay::rules::error::unexpected_boolean));
   }
 }
 
@@ -223,7 +208,7 @@ TEST_F (InternalFixupMembersImport, TypeErrors) {
     auto const & parser1 = this->parse (R"({ "section":"text", "offset":19, "addend":23 })");
     EXPECT_TRUE (parser1.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser1.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::ifixup_object_was_incomplete));
+               make_error_code (peejay::rules::error::incomplete_object));
   }
   // The type key has the wrong type.
   {
@@ -231,7 +216,7 @@ TEST_F (InternalFixupMembersImport, TypeErrors) {
       this->parse (R"({ "section":"text", "type":true, "offset":19, "addend":23 })");
     ASSERT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+               make_error_code (peejay::rules::error::unexpected_boolean));
   }
 }
 
@@ -241,7 +226,7 @@ TEST_F (InternalFixupMembersImport, OffsetErrors) {
     auto const & parser1 = this->parse (R"({ "section":"text", "type":17, "addend":23 })");
     EXPECT_TRUE (parser1.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser1.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::ifixup_object_was_incomplete));
+               make_error_code (peejay::rules::error::incomplete_object));
   }
   // The offset key has the wrong type.
   {
@@ -249,7 +234,7 @@ TEST_F (InternalFixupMembersImport, OffsetErrors) {
       this->parse (R"({ "section":"text", "type":17, "offset":true, "addend":23 })");
     EXPECT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+               make_error_code (peejay::rules::error::unexpected_boolean));
   }
   // Offset is negative.
   {
@@ -265,14 +250,14 @@ TEST_F (InternalFixupMembersImport, AddendErrors) {
     auto const & parser1 = this->parse (R"({ "section":"text", "type":17, "offset":19 })");
     EXPECT_TRUE (parser1.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser1.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::ifixup_object_was_incomplete));
+               make_error_code (peejay::rules::error::incomplete_object));
   }
   {
     auto const & parser2 =
       this->parse (R"({ "section":"text", "type":17, "offset":19, "addend":true })");
     EXPECT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+               make_error_code (peejay::rules::error::unexpected_boolean));
   }
 }
 
@@ -280,7 +265,7 @@ TEST_F (InternalFixupMembersImport, BadMember) {
   auto const & parser = this->parse (R"({ "bad":true })");
   EXPECT_TRUE (parser.has_error ()) << "Expected the parse to fail";
   EXPECT_EQ (parser.last_error (),
-             make_error_code (pstore::exchange::import_ns::error::unrecognized_ifixup_key));
+             make_error_code (peejay::rules::error::unrecognized_property));
 }
 
 
@@ -301,16 +286,13 @@ namespace {
     }
 
     using transaction_lock = std::unique_lock<mock_mutex>;
-    using xfixup_array_root =
-      pstore::exchange::import_ns::array_rule<pstore::exchange::import_ns::xfixups_object,
-                                              pstore::exchange::import_ns::string_mapping *,
-                                              xfixup_collection *>;
 
     in_memory_store export_store_;
     pstore::database export_db_;
 
     in_memory_store import_store_;
     pstore::database import_db_;
+    pstore::exchange::import_ns::context ctxt_{&import_db_};
   };
 
 } // end anonymous namespace
@@ -328,15 +310,11 @@ TEST_F (ExchangeExternalFixups, ExternalEmpty) {
   emit_external_fixups (os, export_ns::indent{}, export_db_, names, std::begin (xfixups),
                         std::end (xfixups), comments);
 
-  // Setup the parse.
+  // Import the data that we just exported.
   xfixup_collection imported_xfixups;
   import_ns::string_mapping imported_names;
-  auto parser = peejay::make_parser (import_ns::callbacks::make<xfixup_array_root> (
-    &import_db_, &imported_names, &imported_xfixups));
-
-  // Import the data that we just exported.
-  parser.input (pstore::exchange::import_ns::as_u8_view (os.str ()));
-  parser.eof ();
+  import_ns::external_fixups_target target{&ctxt_, &imported_names, &imported_xfixups};
+  auto const parser = parse_with<import_ns::external_fixups_rule> (&ctxt_, os.str (), &target);
 
   // Check the result.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -390,12 +368,8 @@ TEST_F (ExchangeExternalFixups, RoundTripForTwoFixups) {
 
   import_ns::string_mapping imported_names;
   {
-    using namespace import_ns;
-    auto parser = peejay::make_parser (
-      callbacks::make<
-        array_rule<strings_array_members, decltype (&transaction), decltype (&imported_names)>> (
-        &import_db_, &transaction, &imported_names));
-    parser.input (pstore::exchange::import_ns::as_u8_view (exported_names_stream.str ())).eof ();
+    auto const parser = parse_with<import_ns::strings_array> (
+      &ctxt_, exported_names_stream.str (), &transaction, &imported_names);
     ASSERT_FALSE (parser.has_error ())
       << "Expected the JSON parse to succeed (" << parser.last_error ().message () << ')';
   }
@@ -405,10 +379,9 @@ TEST_F (ExchangeExternalFixups, RoundTripForTwoFixups) {
     xfixup_collection imported_xfixups;
     imported_xfixups.reserve (2);
 
-    auto parser = peejay::make_parser (import_ns::callbacks::make<xfixup_array_root> (
-      &import_db_, &imported_names, &imported_xfixups));
-
-    parser.input (pstore::exchange::import_ns::as_u8_view (exported_fixups.str ())).eof ();
+    import_ns::external_fixups_target target{&ctxt_, &imported_names, &imported_xfixups};
+    auto const parser =
+      parse_with<import_ns::external_fixups_rule> (&ctxt_, exported_fixups.str (), &target);
 
     // Check the result.
     ASSERT_FALSE (parser.has_error ())
@@ -434,18 +407,17 @@ namespace {
 
     using transaction_lock = std::unique_lock<mock_mutex>;
 
-    static decltype (auto) parse (std::string const & src, pstore::database * const db,
-                                  pstore::exchange::import_ns::string_mapping const & names,
-                                  not_null<external_fixup_collection *> const fixups) {
+    static parse_result parse (std::string const & src, pstore::database * const db,
+                               pstore::exchange::import_ns::string_mapping const & names,
+                               not_null<external_fixup_collection *> const fixups) {
       using namespace pstore::exchange::import_ns;
-      auto parser = peejay::make_parser (callbacks::make<xfixups_object> (db, &names, fixups));
-      parser.input (pstore::exchange::import_ns::as_u8_view (src));
-      parser.eof ();
-      return parser;
+      context ctxt{db};
+      external_fixups_target const target{&ctxt, &names, fixups};
+      return parse_with<external_fixup> (&ctxt, src, &target);
     }
 
-    static decltype (auto) parse (std::string const & src, pstore::database * const db,
-                                  pstore::exchange::import_ns::string_mapping const & names) {
+    static parse_result parse (std::string const & src, pstore::database * const db,
+                               pstore::exchange::import_ns::string_mapping const & names) {
       external_fixup_collection fixups;
       return parse (src, db, names, &fixups);
     }
@@ -469,7 +441,7 @@ TEST_F (ExternalFixupMembersImport, Name) {
       this->parse (R"({ "type":13, "offset":19, "addend":23 })", &db_, imported_names);
     EXPECT_TRUE (parser1.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser1.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::xfixup_object_was_incomplete));
+               make_error_code (peejay::rules::error::incomplete_object));
   }
   // The name key has the wrong type.
   {
@@ -477,7 +449,7 @@ TEST_F (ExternalFixupMembersImport, Name) {
                                         &db_, imported_names);
     ASSERT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::unexpected_string));
+               make_error_code (peejay::rules::error::unexpected_string));
   }
   // The name key has a bad value.
   {
@@ -504,7 +476,7 @@ TEST_F (ExternalFixupMembersImport, Type) {
       this->parse (R"({ "name":0, "offset":19, "addend":23 })", &db_, imported_names);
     EXPECT_TRUE (parser1.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser1.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::xfixup_object_was_incomplete));
+               make_error_code (peejay::rules::error::incomplete_object));
   }
   // The type key has the wrong type.
   {
@@ -512,7 +484,7 @@ TEST_F (ExternalFixupMembersImport, Type) {
       this->parse (R"({ "name":0, "type":true, "offset":19, "addend":23 })", &db_, imported_names);
     ASSERT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+               make_error_code (peejay::rules::error::unexpected_boolean));
   }
 }
 
@@ -536,7 +508,7 @@ TEST_F (ExternalFixupMembersImport, IsWeak) {
       R"({ "name":0, "type":true, "is_weak":0, offset":19, "addend":23 })", &db_, imported_names);
     ASSERT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+               make_error_code (peejay::rules::error::unexpected_boolean));
   }
 }
 
@@ -552,7 +524,7 @@ TEST_F (ExternalFixupMembersImport, Offset) {
       this->parse (R"({ "name":0, "type":17, "addend":23 })", &db_, imported_names);
     EXPECT_TRUE (parser1.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser1.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::xfixup_object_was_incomplete));
+               make_error_code (peejay::rules::error::incomplete_object));
   }
   // The offset key has the wrong type.
   {
@@ -560,7 +532,7 @@ TEST_F (ExternalFixupMembersImport, Offset) {
       this->parse (R"({ "name":0, "type":17, "offset":true, "addend":23 })", &db_, imported_names);
     EXPECT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+               make_error_code (peejay::rules::error::unexpected_boolean));
   }
   // Offset is negative.
   {
@@ -592,7 +564,7 @@ TEST_F (ExternalFixupMembersImport, Addend) {
       this->parse (R"({ "name":0, "type":17, "offset":19, "addend":true })", &db_, imported_names);
     EXPECT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
-               make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+               make_error_code (peejay::rules::error::unexpected_boolean));
   }
 }
 
@@ -601,5 +573,5 @@ TEST_F (ExternalFixupMembersImport, BadMember) {
   auto const & parser = this->parse (R"({ "bad":true })", &db_, imported_names);
   EXPECT_TRUE (parser.has_error ()) << "Expected the parse to fail";
   EXPECT_EQ (parser.last_error (),
-             make_error_code (pstore::exchange::import_ns::error::unrecognized_xfixup_key));
+             make_error_code (peejay::rules::error::unrecognized_property));
 }
