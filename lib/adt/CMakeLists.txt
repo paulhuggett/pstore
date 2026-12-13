@@ -18,6 +18,7 @@ set (pstore_adt_include_dir "${PSTORE_ROOT_DIR}/include/pstore/adt")
 set (
   pstore_adt_lib_includes
   arrayvec.hpp
+  avbase.hpp
   chunked_sequence.hpp
   error_or.hpp
   pointer_based_iterator.hpp
@@ -32,7 +33,7 @@ add_pstore_library (
   HEADER_DIR "${pstore_adt_include_dir}"
   INCLUDES ${pstore_adt_lib_includes}
 )
-target_link_libraries (pstore-adt PUBLIC peejay pstore-support)
+target_link_libraries (pstore-adt PUBLIC pstore-support)
 add_clang_tidy_target (pstore-adt)
 
 if (PSTORE_ENABLE_BROKER AND NOT PSTORE_EXCEPTIONS)
@@ -50,7 +51,7 @@ if (PSTORE_ENABLE_BROKER AND NOT PSTORE_EXCEPTIONS)
   set (LLVM_REQUIRES_RTTI No)
   set (PSTORE_EXCEPTIONS No)
 
-  target_link_libraries (pstore-adt-ex PUBLIC peejay pstore-support-ex)
+  target_link_libraries (pstore-adt-ex PUBLIC pstore-support-ex)
 endif (PSTORE_ENABLE_BROKER AND NOT PSTORE_EXCEPTIONS)
 
 if (PSTORE_BITCODE)
@@ -72,5 +73,5 @@ if (PSTORE_BITCODE)
     pstore-adt-bc PROPERTIES CXX_STANDARD "${pstore_cxx_version}"
                              CXX_STANDARD_REQUIRED Yes
   )
-  target_link_libraries (pstore-adt-bc PUBLIC peejay pstore-support-bc)
+  target_link_libraries (pstore-adt-bc PUBLIC pstore-support-bc)
 endif (PSTORE_BITCODE)

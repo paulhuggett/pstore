@@ -14,6 +14,9 @@
 //
 //===----------------------------------------------------------------------===//
 #include <bitset>
+#include <cstdio>
+#include <span>
+#include <vector>
 
 #include "pstore/command_line/command_line.hpp"
 #include "pstore/command_line/revision_opt.hpp"
@@ -81,13 +84,20 @@ int main (int argc, char * argv[]) {
 
     auto parser = pstore::exchange::import_ns::create_parser (db);
 
-    std::vector<std::uint8_t> buffer;
+    auto const report_error = [&] () {
+      error_stream << pstore::utf::to_native_string (input_name (json_source))
+                   << PSTORE_NATIVE_TEXT (":") << parser.pos ().line
+                   << PSTORE_NATIVE_TEXT (": error: ")
+                   << pstore::utf::to_native_string (parser.last_error ().message ()) << std::endl;
+      exit_code = EXIT_FAILURE;
+    };
+
+    std::vector<char8_t> buffer;
     buffer.resize (65535);
 
     for (;;) {
-      auto * const ptr = reinterpret_cast<std::byte *> (buffer.data ());
       std::size_t const nread =
-        std::fread (ptr, sizeof (std::uint8_t), buffer.size (), infile.get ());
+        std::fread (buffer.data (), sizeof (char8_t), buffer.size (), infile.get ());
       if (nread < buffer.size ()) {
         if (std::ferror (infile.get ())) {
           error_stream << PSTORE_NATIVE_TEXT ("error: there was an error reading input")
@@ -97,22 +107,18 @@ int main (int argc, char * argv[]) {
         }
       }
 
-      parser.input (ptr, ptr + nread);
+      parser.input (std::span{buffer.data (), nread});
       if (parser.has_error ()) {
-        auto const coord = parser.pos ();
-        error_stream << pstore::utf::to_native_string (input_name (json_source))
-                     << PSTORE_NATIVE_TEXT (":") << static_cast<unsigned> (peejay::line{coord})
-                     << PSTORE_NATIVE_TEXT (":") << static_cast<unsigned> (peejay::column{coord})
-                     << PSTORE_NATIVE_TEXT (": error: ")
-                     << pstore::utf::to_native_string (parser.last_error ().message ())
-                     << std::endl;
-        exit_code = EXIT_FAILURE;
+        report_error ();
         break;
       }
 
       // Stop if we've reached the end of the file.
       if (std::feof (infile.get ())) {
         parser.eof ();
+        if (parser.has_error ()) {
+          report_error ();
+        }
         break;
       }
     }

@@ -95,8 +95,7 @@ namespace {
 
     template <typename Parser>
     Parser & parse (Parser & parser, std::string_view sv) {
-      auto first = reinterpret_cast<std::byte const *> (sv.data ());
-      parser.input (first, first + sv.length ()).eof ();
+      parser.input (pstore::exchange::import_ns::as_u8_view (sv)).eof ();
       return parser;
     }
 

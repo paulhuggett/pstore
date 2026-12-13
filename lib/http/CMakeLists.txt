@@ -62,7 +62,7 @@ add_pstore_library (
   INCLUDES "${pstore_http_includes}"
 )
 target_link_libraries (
-  pstore-http PUBLIC peejay pstore-adt pstore-brokerface pstore-romfs pstore-os
+  pstore-http PUBLIC icubaby pstore-adt pstore-brokerface pstore-romfs pstore-os
                      pstore-support
 )
 add_clang_tidy_target (pstore-http)
@@ -85,7 +85,7 @@ if (PSTORE_ENABLE_BROKER AND NOT PSTORE_EXCEPTIONS)
   set (PSTORE_EXCEPTIONS No)
 
   target_link_libraries (
-    pstore-http-ex PUBLIC peejay pstore-adt-ex pstore-brokerface-ex
+    pstore-http-ex PUBLIC icubaby pstore-adt-ex pstore-brokerface-ex
                           pstore-romfs-ex pstore-os-ex pstore-support-ex
   )
 endif (PSTORE_ENABLE_BROKER AND NOT PSTORE_EXCEPTIONS)
@@ -110,7 +110,7 @@ if (PSTORE_BITCODE)
                               CXX_STANDARD_REQUIRED Yes
   )
   target_link_libraries (
-    pstore-http-bc PUBLIC peejay pstore-adt-bc pstore-romfs-bc pstore-os-bc
+    pstore-http-bc PUBLIC icubaby pstore-adt-bc pstore-romfs-bc pstore-os-bc
                           pstore-support-bc
   )
 endif (PSTORE_BITCODE)

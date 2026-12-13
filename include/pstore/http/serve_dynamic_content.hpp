@@ -30,9 +30,6 @@
 #include <type_traits>
 #include <unordered_map>
 
-// 3rd party
-#include "peejay/json.hpp"
-
 // pstore
 #include "pstore/adt/error_or.hpp"
 #include "pstore/core/file_header.hpp"

@@ -26,7 +26,7 @@
 #  include <arpa/inet.h>
 #endif //_WIN32
 
-#include "peejay/icubaby.hpp"
+#include "icubaby/icubaby.hpp"
 
 #include "pstore/brokerface/pubsub.hpp"
 #include "pstore/http/block_for_input.hpp"
