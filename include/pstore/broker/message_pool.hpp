@@ -62,21 +62,22 @@ namespace pstore::broker {
   };
 
   inline void message_pool::return_to_pool (brokerface::message_ptr && ptr) {
-    std::unique_lock<std::mutex> const lock (mut_);
+    std::scoped_lock const lock{mut_};
     PSTORE_ASSERT (ptr.get () != nullptr);
     queue_.push (std::move (ptr));
   }
 
   inline brokerface::message_ptr message_pool::get_from_pool () {
-    std::unique_lock<std::mutex> lock (mut_);
-    if (queue_.empty ()) {
-      lock.unlock ();
-      return std::make_unique<brokerface::message_type> ();
+    {
+      std::scoped_lock const lock{mut_};
+      if (!queue_.empty ()) {
+        auto res = std::move (queue_.front ());
+        queue_.pop ();
+        return res;
+      }
     }
-
-    auto res = std::move (queue_.front ());
-    queue_.pop ();
-    return res;
+    // The pool is empty: allocate a new message (without holding the lock).
+    return std::make_unique<brokerface::message_type> ();
   }
 
   extern message_pool pool;
