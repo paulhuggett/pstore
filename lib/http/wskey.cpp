@@ -63,6 +63,11 @@ namespace pstore::http {
     }
 
     for (std::uint8_t const b : span) {
+      // Should never happen: the block is processed as soon as it is full.
+      if (index_ >= message_block_.size ()) {
+        corrupted_ = true;
+        break;
+      }
       message_block_[index_] = b;
       ++index_;
 
@@ -73,7 +78,7 @@ namespace pstore::http {
         break;
       }
 
-      if (index_ == 64) {
+      if (index_ == message_block_.size ()) {
         this->process_message_block ();
       }
     }
