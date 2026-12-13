@@ -126,9 +126,7 @@ int main (int argc, char * argv[]) {
       return exit_code;
     }
 
-    if (std::unique_lock<pstore::file::range_lock> const probe{*file_lock->mutex (),
-                                                               std::try_to_lock};
-        probe.owns_lock ()) {
+    if (std::unique_lock const probe{*file_lock->mutex (), std::try_to_lock}; probe.owns_lock ()) {
       log (priority::info, "Got the file lock. No-one has the file open.");
     }
 

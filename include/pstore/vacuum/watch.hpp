@@ -41,7 +41,7 @@ namespace vacuum {
 
   struct status;
   void watch (std::shared_ptr<pstore::database> from,
-              std::unique_lock<pstore::file::range_lock> & lock, status * const st);
+              std::unique_lock<pstore::file::range_lock> const & lock, status * const st);
 } // namespace vacuum
 
 #endif // PSTORE_VACUUM_WATCH_HPP

@@ -46,7 +46,7 @@ namespace {
   template <typename Lock>
   bool can_lock (Lock const & lock) {
     PSTORE_ASSERT (lock.mutex () != nullptr);
-    std::unique_lock<typename Lock::mutex_type> const probe{*lock.mutex (), std::try_to_lock};
+    std::unique_lock const probe{*lock.mutex (), std::try_to_lock};
     return probe.owns_lock ();
   }
 } // end anonymous namespace
@@ -57,7 +57,7 @@ namespace vacuum {
 
 
   void watch (std::shared_ptr<pstore::database> from,
-              std::unique_lock<pstore::file::range_lock> & lock, status * const st) {
+              std::unique_lock<pstore::file::range_lock> const & lock, status * const st) {
     pstore::threads::set_name ("watch");
     pstore::create_log_stream ("vacuumd");
 
