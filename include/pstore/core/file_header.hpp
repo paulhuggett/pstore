@@ -125,14 +125,14 @@ namespace pstore {
       /// 32-bit value so that we can easily verify the machine endianness
       /// (a BOM in effect).
 
-      std::array<std::uint8_t, 4> signature1;
+      std::array<std::uint8_t, 4> signature1{};
 
       /// The second half of the file signature. This value is used to determine the
       /// endian-ness of the file.
-      std::uint32_t signature2;
+      std::uint32_t signature2 = 0;
 
       /// The file format version number (major, minor).
-      std::array<std::uint16_t, 2> version;
+      std::array<std::uint16_t, 2> version{};
       std::uint32_t header_size = sizeof (header);
       /// The database ID.
       class uuid id;

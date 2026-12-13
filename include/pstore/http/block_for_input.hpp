@@ -62,11 +62,11 @@ namespace pstore::http {
       // WSAGetLastError ()
     }
 
-    std::array<WSAEVENT, 2> events;
-    auto size = DWORD{0};
-    events[size++] = event.get ();
+    std::array<WSAEVENT, 2> events{{event.get (), WSA_INVALID_EVENT}};
+    auto size = DWORD{1};
     if (cv_fd) {
-      events[size++] = cv_fd->native_handle ();
+      events[1] = cv_fd->native_handle ();
+      size = 2;
     }
 
     for (;;) {

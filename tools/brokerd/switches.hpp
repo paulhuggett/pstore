@@ -34,7 +34,7 @@ struct switches {
   unsigned num_read_threads = 2U;
   bool announce_http_port = false;
   std::optional<in_port_t> http_port;
-  std::chrono::seconds scavenge_time;
+  std::chrono::seconds scavenge_time{0};
 };
 
 std::pair<switches, int> get_switches (int argc, pstore::command_line::tchar * argv[]);
