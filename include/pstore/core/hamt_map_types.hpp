@@ -23,10 +23,8 @@
 #include <stack>
 #include <unordered_map>
 
-// 3rd party
-#include "peejay/arrayvec.hpp"
-
 // pstore
+#include "pstore/adt/arrayvec.hpp"
 #include "pstore/adt/chunked_sequence.hpp"
 #include "pstore/core/db_archive.hpp"
 #include "pstore/core/delta_policy.hpp"
@@ -300,7 +298,7 @@ namespace pstore {
         std::size_t position = 0;
       };
 
-      using parent_stack = std::stack<parent_type, peejay::arrayvec<parent_type, max_tree_depth>>;
+      using parent_stack = std::stack<parent_type, arrayvec<parent_type, max_tree_depth>>;
 
       //*  _                     _                 _      _          *
       //* | |__ _ _ __ _ _ _  __| |_    ___ _ _ __(_)__ _(_)_ _  ___ *

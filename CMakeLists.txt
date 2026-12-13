@@ -146,21 +146,30 @@ else()
   FetchContent_MakeAvailable(googletest)
 endif (PSTORE_FUZZTEST)
 
-# Pinned to the peejay commit previously used by the 3rd_party/peejay
-# submodule. Later versions of peejay require C++20 and have a different API
-# (small_vector.hpp, arrayvec.hpp, icubaby.hpp, and others were removed).
+# The peejay JSON parser. Its own tests, examples, and those of its icubaby
+# dependency are not wanted in the pstore build.
+set (PEEJAY_UNITTEST No CACHE BOOL "Disable peejay unit tests")
+set (PEEJAY_SYSTEMTEST No CACHE BOOL "Disable peejay system tests")
+set (PEEJAY_DOC_EXAMPLES No CACHE BOOL "Disable peejay documentation examples")
+set (ICUBABY_UNIT_TESTS No CACHE BOOL "Disable icubaby unit tests")
 FetchContent_Declare(
   peejay
   GIT_REPOSITORY https://github.com/paulhuggett/peejay.git
-  GIT_TAG da5cf3106d71c98496aec7d1105b476506fe9ba2
+  GIT_TAG b04419be2022293dd3988564c8aa59196ba51d5e # v2.4
 )
 FetchContent_MakeAvailable(peejay)
-# Treat peejay's headers as system headers so that pstore's (very strict)
-# warning settings are not applied to third-party code.
-get_target_property (peejay_include_dirs peejay INTERFACE_INCLUDE_DIRECTORIES)
-set_target_properties (
-  peejay PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${peejay_include_dirs}"
-)
+if (TARGET pj2-dump)
+  set_target_properties (pj2-dump PROPERTIES EXCLUDE_FROM_ALL Yes)
+endif ()
+# Treat the headers of peejay and icubaby (which peejay fetches) as system
+# headers so that pstore's (very strict) warning settings are not applied to
+# third-party code.
+foreach (target peejay icubaby)
+  get_target_property (${target}_include_dirs ${target} INTERFACE_INCLUDE_DIRECTORIES)
+  set_target_properties (
+    ${target} PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${${target}_include_dirs}"
+  )
+endforeach ()
 
 # The name of the vacuum (GC) executable.
 set (PSTORE_VACUUM_TOOL_NAME "pstore-vacuumd")

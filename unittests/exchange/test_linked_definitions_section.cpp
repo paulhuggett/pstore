@@ -173,8 +173,7 @@ TEST_F (LinkedDefinitionsSection, RoundTripForPopulated) {
       auto parser = make_json_object_parser<exchange::import_ns::fragment_sections> (
         &import_db_, &transaction, &imported_names, &imported_digest);
 
-      auto first = reinterpret_cast<std::byte const *> (exported_json.data ());
-      parser.input (first, first + exported_json.length ()).eof ();
+      parser.input (pstore::exchange::import_ns::as_u8_view (exported_json)).eof ();
       ASSERT_FALSE (parser.has_error ()) << json_error (parser) << exported_json;
 
       std::shared_ptr<exchange::import_ns::context> const & ctxt = parser.backend ().get_context ();

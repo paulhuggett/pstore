@@ -17,7 +17,11 @@
 
 // standard library
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <ranges>
 #include <sstream>
+#include <string_view>
 #include <thread>
 
 // 3rd party
@@ -31,10 +35,18 @@
 namespace {
 
 #ifndef NDEBUG
-  bool is_valid_json (std::string_view str) {
-    peejay::parser<peejay::null> parser{};
-    auto first = reinterpret_cast<std::byte const *> (str.data ());
-    parser.input (first, first + str.length ()).eof ();
+  struct json_policies : peejay::default_policies {
+    static constexpr std::size_t max_length = 65535;
+    static constexpr std::size_t max_stack_depth = 200;
+    static constexpr bool pos_tracking = false;
+    using integer_type = std::int64_t;
+  };
+
+  bool is_valid_json (std::string_view const str) {
+    peejay::parser<peejay::null<json_policies>> parser{};
+    parser
+      .input (str | std::views::transform ([] (char const c) { return static_cast<char8_t> (c); }))
+      .eof ();
     return !parser.has_error ();
   }
 #endif

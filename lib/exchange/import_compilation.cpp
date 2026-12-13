@@ -40,7 +40,7 @@ namespace pstore::exchange::import_ns {
 
   // key
   // ~~~
-  std::error_code definition::key (peejay::u8string_view k) {
+  std::error_code definition::key (std::u8string_view k) {
     if (k == u8"digest") {
       seen_[digest_index] = true;
       return push<string_rule> (&digest_);
@@ -80,7 +80,7 @@ namespace pstore::exchange::import_ns {
     if (!digest) {
       return error::bad_digest;
     }
-    context * const ctxt = this->get_context ();
+    context const * const ctxt = this->get_context ();
     auto const fpos = fragments_->find (*ctxt->db, *digest);
     if (fpos == fragments_->end (*ctxt->db)) {
       return error::no_such_fragment;
@@ -184,7 +184,7 @@ namespace pstore::exchange::import_ns {
 
   // key
   // ~~~
-  std::error_code compilation::key (peejay::u8string_view k) {
+  std::error_code compilation::key (std::u8string_view k) {
     if (k == u8"triple") {
       seen_[triple_index] = true;
       return push<uinteger_rule> (&triple_);
@@ -243,7 +243,7 @@ namespace pstore::exchange::import_ns {
 
   // key
   // ~~~
-  std::error_code compilations_index::key (peejay::u8string_view s) {
+  std::error_code compilations_index::key (std::u8string_view s) {
     if (std::optional<index::digest> const digest = uint128::from_hex_string (as_string_view (s))) {
       return push_object_rule<compilation> (this, transaction_, names_, fragments_,
                                             index::digest{*digest});

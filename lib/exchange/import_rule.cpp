@@ -69,7 +69,7 @@ namespace pstore::exchange::import_ns {
   std::error_code rule::begin_array () {
     return error::unexpected_array;
   }
-  std::error_code rule::string_value (peejay::u8string_view value) {
+  std::error_code rule::string_value (std::u8string_view value) {
     (void) value;
     return error::unexpected_string;
   }
@@ -79,7 +79,7 @@ namespace pstore::exchange::import_ns {
   std::error_code rule::begin_object () {
     return error::unexpected_object;
   }
-  std::error_code rule::key (peejay::u8string_view key) {
+  std::error_code rule::key (std::u8string_view key) {
     (void) key;
     return error::unexpected_object_key;
   }

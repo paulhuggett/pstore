@@ -72,7 +72,7 @@ namespace pstore::exchange::import_ns {
   //* (_-<  _| '_| | ' \/ _` | | '_| || | / -_) *
   //* /__/\__|_| |_|_||_\__, | |_|  \_,_|_\___| *
   //*                   |___/                   *
-  std::error_code string_rule::string_value (peejay::u8string_view v) {
+  std::error_code string_rule::string_value (std::u8string_view v) {
     *v_ = as_string_view (v);
     return pop ();
   }

@@ -49,8 +49,7 @@ namespace {
 
     template <typename Parser>
     void parse (Parser & parser, std::string_view input) {
-      auto first = reinterpret_cast<std::byte const *> (input.data ());
-      parser.input (first, first + input.length ()).eof ();
+      parser.input (pstore::exchange::import_ns::as_u8_view (input)).eof ();
     }
   };
 
@@ -75,7 +74,6 @@ TEST_F (Uuid, Bad) {
   pstore::uuid id;
   auto parser = make_json_uuid_parser (&id);
   parse (parser, R"("bad")"sv);
-  parser.eof ();
   EXPECT_TRUE (parser.has_error ());
   EXPECT_EQ (parser.last_error (), make_error_code (pstore::exchange::import_ns::error::bad_uuid));
 }

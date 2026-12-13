@@ -46,8 +46,7 @@ namespace {
 
     template <typename Parser>
     Parser & parse (Parser & parser, std::string_view sv) {
-      auto first = reinterpret_cast<std::byte const *> (sv.data ());
-      parser.input (first, first + sv.length ()).eof ();
+      parser.input (pstore::exchange::import_ns::as_u8_view (sv)).eof ();
       return parser;
     }
   };
@@ -67,7 +66,6 @@ TEST_F (ImportBool, True) {
   bool v = false;
   auto parser = make_json_bool_parser (&v);
   this->parse (parser, "true"sv);
-  parser.eof ();
 
   // Check the result.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -78,7 +76,6 @@ TEST_F (ImportBool, False) {
   bool v = true;
   auto parser = make_json_bool_parser (&v);
   this->parse (parser, "false"sv);
-  parser.eof ();
 
   // Check the result.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -101,7 +98,6 @@ TEST_F (ImportInt64, Zero) {
   auto v = std::int64_t{0};
   auto parser = make_json_int64_parser (&v);
   this->parse (parser, "0"sv);
-  parser.eof ();
 
   // Check the result.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -112,7 +108,6 @@ TEST_F (ImportInt64, One) {
   auto v = std::int64_t{0};
   auto parser = make_json_int64_parser (&v);
   this->parse (parser, "1"sv);
-  parser.eof ();
 
   // Check the result.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -123,7 +118,6 @@ TEST_F (ImportInt64, NegativeOne) {
   auto v = std::int64_t{0};
   auto parser = make_json_int64_parser (&v);
   this->parse (parser, "-1"sv);
-  parser.eof ();
 
   // Check the result.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -135,7 +129,6 @@ TEST_F (ImportInt64, Min) {
   auto parser = make_json_int64_parser (&v);
   auto const expected = std::numeric_limits<std::int64_t>::min ();
   this->parse (parser, std::to_string (expected));
-  parser.eof ();
 
   // Check the result.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -147,7 +140,6 @@ TEST_F (ImportInt64, Max) {
   auto parser = make_json_int64_parser (&v);
   auto const expected = std::numeric_limits<std::int64_t>::max ();
   this->parse (parser, std::to_string (expected));
-  parser.eof ();
 
   // Check the result.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();

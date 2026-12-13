@@ -21,6 +21,9 @@
 #define PSTORE_EXCHANGE_IMPORT_RULE_HPP
 
 // standard library
+#include <cstddef>
+#include <cstdint>
+#include <ranges>
 #include <sstream>
 #include <string_view>
 
@@ -36,11 +39,34 @@ namespace pstore::exchange::import_ns {
   template <typename T>
   using not_null = gsl::not_null<T>;
 
-  /// Converts a peejay UTF-8 string view to a std::string_view. In C++20, peejay's char8 type is
-  /// char8_t rather than char so the two string view types are no longer interchangeable.
-  inline std::string_view as_string_view (peejay::u8string_view const s) noexcept {
+  /// The compile-time configuration of the JSON parser used for import.
+  struct json_policies {
+    /// The maximum length of a string in the input. Section data is base64 encoded in a single
+    /// string so this must be generous.
+    static constexpr std::size_t max_length = 65535;
+    /// The maximum nesting depth of values in the input.
+    static constexpr std::size_t max_stack_depth = 200;
+    /// Track the input line number so that errors can be reported to the user.
+    static constexpr bool pos_tracking = true;
+    /// The exporter can emit comments (pstore-export --comments) so they must be accepted.
+    static constexpr bool comments = true;
+
+    using float_type = double;
+    using integer_type = std::int64_t;
+  };
+
+  /// Converts a peejay UTF-8 string view to a std::string_view. peejay's strings are
+  /// std::u8string_view rather than std::string_view so the two are not interchangeable.
+  inline std::string_view as_string_view (std::u8string_view const s) noexcept {
     // char may alias any object type so viewing the UTF-8 code units as char is safe.
     return {reinterpret_cast<char const *> (s.data ()), s.size ()};
+  }
+
+  /// Returns a view of the code units of \p s as char8_t: the type that peejay's parser
+  /// accepts as input.
+  constexpr auto as_u8_view (std::string_view const s) noexcept {
+    return s |
+           std::views::transform ([] (char const c) noexcept { return static_cast<char8_t> (c); });
   }
 
   //*           _      *
@@ -68,13 +94,13 @@ namespace pstore::exchange::import_ns {
 
     virtual std::error_code integer_value (std::int64_t value);
     virtual std::error_code double_value (double value);
-    virtual std::error_code string_value (peejay::u8string_view value);
+    virtual std::error_code string_value (std::u8string_view value);
     virtual std::error_code boolean_value (bool value);
     virtual std::error_code null_value ();
     virtual std::error_code begin_array ();
     virtual std::error_code end_array ();
     virtual std::error_code begin_object ();
-    virtual std::error_code key (peejay::u8string_view key);
+    virtual std::error_code key (std::u8string_view key);
     virtual std::error_code end_object ();
 
     /// Creates an instance of type T and pushes it onto the parse stack. The provided
@@ -142,8 +168,8 @@ namespace pstore::exchange::import_ns {
   /// pstore::exchange::import::rule).
   class callbacks {
   public:
-    using result_type = void;
-    constexpr result_type result () const { /* There is no result! */ }
+    using policies = json_policies;
+    constexpr void result () const noexcept { /* There is no result! */ }
 
     template <typename Rule, typename... Args>
     static callbacks make (gsl::not_null<database *> const db, Args... args) {
@@ -154,14 +180,14 @@ namespace pstore::exchange::import_ns {
     std::shared_ptr<context> & get_context () { return context_; }
 
     std::error_code integer_value (std::int64_t const v) { return top ()->integer_value (v); }
-    std::error_code double_value (double const v) { return top ()->double_value (v); }
-    std::error_code string_value (peejay::u8string_view v) { return top ()->string_value (v); }
+    std::error_code float_value (double const v) { return top ()->double_value (v); }
+    std::error_code string_value (std::u8string_view v) { return top ()->string_value (v); }
     std::error_code boolean_value (bool const v) { return top ()->boolean_value (v); }
     std::error_code null_value () { return top ()->null_value (); }
     std::error_code begin_array () { return top ()->begin_array (); }
     std::error_code end_array () { return top ()->end_array (); }
     std::error_code begin_object () { return top ()->begin_object (); }
-    std::error_code key (peejay::u8string_view k) { return top ()->key (k); }
+    std::error_code key (std::u8string_view k) { return top ()->key (k); }
     std::error_code end_object () { return top ()->end_object (); }
 
   private:

@@ -26,11 +26,8 @@ public:
   json_error (Parser const & p)
           : parser_{p} {}
   std::ostream & write (std::ostream & os) const {
-    auto const pos = parser_.input_pos ();
-    using namespace peejay;
-    return os << "JSON error was: " << parser_.last_error ().message () << ' '
-              << static_cast<unsigned> (line{pos}) << ':' << static_cast<unsigned> (column{pos})
-              << '\n';
+    return os << "JSON error was: " << parser_.last_error ().message () << " at line "
+              << parser_.input_pos ().line << '\n';
   }
 
 private:
