@@ -82,7 +82,9 @@ int main (int argc, char * argv[]) {
       return EXIT_FAILURE;
     }
 
-    auto parser = pstore::exchange::import_ns::create_parser (db);
+    // The parser is too large to live on the stack, so create_parser() returns it on the heap.
+    auto const parser_ptr = pstore::exchange::import_ns::create_parser (db);
+    auto & parser = *parser_ptr;
 
     auto const report_error = [&] () {
       error_stream << pstore::utf::to_native_string (input_name (json_source))

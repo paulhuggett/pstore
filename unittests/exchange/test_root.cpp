@@ -50,9 +50,9 @@ TEST_F (ExchangeRoot, ImportId) {
   static constexpr auto json =
     R"({ "version":1, "id":"7a73d64e-5873-439c-ac8f-2b3a68aebe53", "transactions":[] })"sv;
 
-  peejay::parser<import_ns::callbacks> parser = import_ns::create_parser (import_db_);
-  parser.input (pstore::exchange::import_ns::as_u8_view (json)).eof ();
-  ASSERT_FALSE (parser.has_error ()) << json_error (parser) << json;
+  auto const parser = import_ns::create_parser (import_db_);
+  parser->input (pstore::exchange::import_ns::as_u8_view (json)).eof ();
+  ASSERT_FALSE (parser->has_error ()) << json_error (*parser) << json;
 
   EXPECT_EQ (import_db_.get_header ().id (), pstore::uuid{"7a73d64e-5873-439c-ac8f-2b3a68aebe53"})
     << "The file UUID was not preserved by import";

@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <ranges>
 #include <sstream>
 #include <string_view>
@@ -43,11 +44,12 @@ namespace {
   };
 
   bool is_valid_json (std::string_view const str) {
-    peejay::parser<peejay::null<json_policies>> parser{};
+    // The parser holds a 64KiB string buffer: too much for a thread's stack.
+    auto const parser = std::make_unique<peejay::parser<peejay::null<json_policies>>> ();
     parser
-      .input (str | std::views::transform ([] (char const c) { return static_cast<char8_t> (c); }))
+      ->input (str | std::views::transform ([] (char const c) { return static_cast<char8_t> (c); }))
       .eof ();
-    return !parser.has_error ();
+    return !parser->has_error ();
   }
 #endif
 
