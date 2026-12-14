@@ -187,6 +187,20 @@ namespace pstore {
 #endif
 
 
+/// PSTORE_REQUIRES_LOCK_HELD - Declares that the caller of a function must hold the lock \p x
+/// when the function is called. Precede both the declaration and the definition with it.
+///
+/// With MSVC this is SAL's _Requires_lock_held_, which is checked by /analyze (PREfast). It
+/// has no equivalent for other compilers: Clang's requires_capability() attribute only
+/// accepts types annotated as capabilities, which std::unique_lock<> is not.
+#if defined(_MSC_VER)
+#  include <sal.h>
+#  define PSTORE_REQUIRES_LOCK_HELD(x) _Requires_lock_held_ (x)
+#else
+#  define PSTORE_REQUIRES_LOCK_HELD(x)
+#endif
+
+
 // Use of the _Nonnull/_Nullable keywords draws an warning from clang ("Type nullability specifier
 // is a Clang extention") which the LLVM build does not suppress.
 #if defined(PSTORE_HAVE_NONNULL_KEYWORD)

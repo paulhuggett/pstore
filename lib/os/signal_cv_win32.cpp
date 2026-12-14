@@ -70,6 +70,7 @@ namespace pstore {
     }
   }
 
+  PSTORE_REQUIRES_LOCK_HELD (lock)
   void descriptor_condition_variable::wait (std::unique_lock<std::mutex> & lock) {
     lock.unlock ();
     scope_exit _ ([&lock] () { lock.lock (); });
