@@ -121,8 +121,8 @@ namespace pstore::exchange::import_ns {
 
   // create parser
   // ~~~~~~~~~~~~~
-  peejay::parser<callbacks> create_parser (database & db) {
-    return peejay::make_parser (callbacks::make<root> (&db));
+  std::unique_ptr<peejay::parser<callbacks>> create_parser (database & db) {
+    return std::make_unique<peejay::parser<callbacks>> (callbacks::make<root> (&db));
   }
 
 } // end namespace pstore::exchange::import_ns

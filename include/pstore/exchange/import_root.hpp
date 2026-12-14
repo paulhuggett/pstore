@@ -19,6 +19,8 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_ROOT_HPP
 #define PSTORE_EXCHANGE_IMPORT_ROOT_HPP
 
+#include <memory>
+
 // 3rd party
 #include "peejay/json.hpp"
 
@@ -50,9 +52,13 @@ namespace pstore {
     };
 
     /// Creates a JSON parser instance which will consume pstore exchange input.
+    ///
+    /// The parser holds a buffer large enough for the longest string that json_policies
+    /// allows (64KiB), so it is created on the heap rather than returned by value.
+    ///
     /// \param db  The database into which the imported data will be written.
     /// \returns A JSON parser instance.
-    peejay::parser<callbacks> create_parser (database & db);
+    std::unique_ptr<peejay::parser<callbacks>> create_parser (database & db);
 
   } // end namespace exchange::import_ns
 } // end namespace pstore
