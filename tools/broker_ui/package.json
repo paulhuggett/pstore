@@ -30,5 +30,10 @@
     "@electron-forge/maker-zip": "^8.0.1",
     "@electron-forge/plugin-auto-unpack-natives": "^8.0.1",
     "electron": "^45.6.1"
+  },
+  "overrides": {
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
+    }
   }
 }
