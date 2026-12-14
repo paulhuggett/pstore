@@ -20,6 +20,7 @@
 #include "pstore/core/uuid.hpp"
 
 #include <iomanip>
+#include <limits>
 #include <mutex>
 #include <ostream>
 
@@ -73,11 +74,12 @@ namespace pstore {
     {
       static std::mutex mutex;
       static random_generator<unsigned short> random;
+      // The number of distinct values of a byte: 256.
+      static constexpr auto byte_values =
+        static_cast<unsigned short> (std::numeric_limits<std::uint8_t>::max () + 1U);
       std::scoped_lock<std::mutex> _{mutex};
-      std::generate (std::begin (data_), std::end (data_), [] () {
-        return static_cast<std::uint8_t> (random.get () %
-                                          std::numeric_limits<std::uint8_t>::max ());
-      });
+      std::generate (std::begin (data_), std::end (data_),
+                     [] () { return static_cast<std::uint8_t> (random.get (byte_values)); });
     }
 
     // Set variant: must be 0b10xxxxxx
