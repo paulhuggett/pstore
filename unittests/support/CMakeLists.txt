@@ -27,6 +27,7 @@ add_pstore_unit_test (
   test_parallel_for_each.cpp
   test_pointee_adaptor.cpp
   test_quoted.cpp
+  test_random.cpp
   test_round2.cpp
   test_uint128.cpp
   test_unsigned_cast.cpp

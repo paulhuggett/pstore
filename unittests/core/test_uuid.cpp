@@ -130,6 +130,17 @@ TEST (UUID, Create) {
   EXPECT_EQ (pstore::uuid::variant_type::rfc_4122, t.variant ());
 }
 
+TEST (UUID, CreateCanProduceByteFF) {
+  // Every byte value must be possible in a random UUID. The first byte is not touched by
+  // the version or variant bits, so the chance of it never being 0xFF in 20,000 UUIDs is
+  // about e^-78.
+  auto found = false;
+  for (auto ctr = 0; ctr < 20'000 && !found; ++ctr) {
+    found = pstore::uuid{}.array ()[0] == std::uint8_t{0xFF};
+  }
+  EXPECT_TRUE (found);
+}
+
 
 TEST (UUID, VersionTimeBased) {
   pstore::uuid const t1 ("FFFFFFFF-FFFF-1FFF-FFFF-FFFFFFFFFFFF");
