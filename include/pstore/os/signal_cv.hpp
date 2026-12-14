@@ -23,6 +23,7 @@
 #include <mutex>
 
 #include "pstore/os/descriptor.hpp"
+#include "pstore/support/portab.hpp"
 
 namespace pstore {
 
@@ -54,6 +55,7 @@ namespace pstore {
     ///
     /// \param lock  An object of type std::unique_lock<std::mutex>, which must be locked by
     /// the current thread
+    PSTORE_REQUIRES_LOCK_HELD (lock)
     void wait (std::unique_lock<std::mutex> & lock);
 
     void wait ();
@@ -102,6 +104,7 @@ namespace pstore {
     ///
     /// \param lock  An object of type std::unique_lock<std::mutex>, which must be locked by
     /// the current thread
+    PSTORE_REQUIRES_LOCK_HELD (lock)
     void wait (std::unique_lock<std::mutex> & lock) { cv_.wait (lock); }
     void wait () { cv_.wait (); }
 
