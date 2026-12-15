@@ -325,6 +325,11 @@ endif ()
 # Add the tests for the libwebsockets version of pstore-httpd.
 if (PSTORE_HTTPD_LWS)
   list (APPEND LIT_PARAMS --param httpd_lws)
+  # The tests use the openssl tool to create a certificate.
+  find_program (PSTORE_OPENSSL_EXECUTABLE openssl DOC "The openssl tool's location")
+  if (PSTORE_OPENSSL_EXECUTABLE)
+    list (APPEND LIT_PARAMS --param "openssl=${PSTORE_OPENSSL_EXECUTABLE}")
+  endif ()
 endif ()
 if (PSTORE_IS_INSIDE_LLVM)
   list (APPEND LIT_PARAMS --param is_inside_llvm)

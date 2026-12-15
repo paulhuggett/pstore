@@ -9,7 +9,7 @@
 //===----------------------------------------------------------------------===//
 // Exercises the libwebsockets-based pstore-httpd. Uses only Node.js's built-in modules.
 //
-// Usage: node lws_httpd.js <binaries-directory> <temporary-path>
+// Usage: node lws_httpd.js <binaries-directory> <temporary-path> [<openssl-tool-path>]
 'use strict';
 
 const assert = require ('assert');
@@ -54,7 +54,8 @@ async function start_server (exe, args) {
                 resolve (Number (match[1]));
             }
         });
-        exited.then (status => reject (new Error (`server exited: ${JSON.stringify (status)}`)));
+        exited.then (status => reject (new Error (`server exited: ${JSON.stringify (status)}`)))
+            .catch (reject);
     }), 'server start');
     return {child, exited, port};
 }
@@ -132,6 +133,10 @@ async function check_content (get) {
 
 // WebSockets
 // ----------
+
+/// The example key and the server's expected response from RFC 6455 section 1.3.
+const ws_sample_key = 'dGhlIHNhbXBsZSBub25jZQ==';
+const ws_sample_accept = 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=';
 
 /// A minimal WebSocket client which runs on any duplex stream.
 class ws_client {
@@ -260,7 +265,6 @@ class ws_client {
 function ws_connect (server, url_path, headers = {}) {
     const module = server.ca ? https : http;
     return with_timeout (new Promise ((resolve, reject) => {
-        const key = crypto.randomBytes (16).toString ('base64');
         const req = module.request ({
             host,
             port : server.port,
@@ -271,15 +275,12 @@ function ws_connect (server, url_path, headers = {}) {
                 'Connection' : 'Upgrade',
                 'Upgrade' : 'websocket',
                 'Sec-WebSocket-Version' : '13',
-                'Sec-WebSocket-Key' : key,
+                'Sec-WebSocket-Key' : ws_sample_key,
                 ...headers
             }
         });
         req.on ('upgrade', (res, socket, head) => {
-            const expected = crypto.createHash ('sha1')
-                                 .update (key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
-                                 .digest ('base64');
-            assert.strictEqual (res.headers['sec-websocket-accept'], expected);
+            assert.strictEqual (res.headers['sec-websocket-accept'], ws_sample_accept);
             resolve (new ws_client (socket, head));
         });
         req.on ('response', res => {
@@ -474,9 +475,12 @@ async function check_shutdown (server) {
 }
 
 /// Creates a self-signed certificate. Returns null if the openssl tool isn't available.
-function make_certificate (base) {
+function make_certificate (openssl, base) {
+    if (!openssl) {
+        return null;
+    }
     const result = {cert : base + '.cert.pem', key : base + '.key.pem'};
-    const {status} = child_process.spawnSync ('openssl', [
+    const {status} = child_process.spawnSync (openssl, [
         'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost',
         '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', result.key, '-out',
         result.cert
@@ -484,7 +488,7 @@ function make_certificate (base) {
     return status === 0 ? result : null;
 }
 
-async function main (binaries, temporary) {
+async function main (binaries, temporary, openssl) {
     const exe = path.join (binaries, 'pstore-httpd' + (is_windows ? '.exe' : ''));
     const servers = [];
     try {
@@ -495,7 +499,7 @@ async function main (binaries, temporary) {
         await check_shutdown (plain);
 
         console.log ('TLS');
-        const certificate = make_certificate (temporary);
+        const certificate = make_certificate (openssl, temporary);
         if (certificate === null) {
             assert.ok (!process.env.CI, 'openssl is required to test TLS in a CI build');
             console.log ('  SKIPPED: could not run openssl to create a certificate');
@@ -525,7 +529,7 @@ async function main (binaries, temporary) {
     }
 }
 
-main (process.argv[2], process.argv[3]).then (() => {
+main (process.argv[2], process.argv[3], process.argv[4]).then (() => {
     console.log ('PASSED');
     process.exit (0);
 }, error => {

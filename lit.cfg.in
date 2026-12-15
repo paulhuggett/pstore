@@ -113,6 +113,9 @@ if lit_config.params.get ('npm') is not None:
     config.available_features.add ('npm')
     config.substitutions.append (('%npm', lit_config.params['npm']))
 
+# The path of the openssl tool. Empty if it wasn't found.
+config.substitutions.append (('%openssl', lit_config.params.get ('openssl', '')))
+
 config.substitutions.append (('%binaries', '@LIT_CONFIG_DIR@'))
 config.substitutions.append (('%foo', 'this-is-foo'))
 config.substitutions.append (('%stores', data_store_path ()))
@@ -125,5 +128,9 @@ if os.environ.get ('CI'):
 
 if is_windows:
     config.environment ['APPDATA'] = os.environ.get ('APPDATA')
+    # Windows needs these to find the directory in which it stores the machine's private keys.
+    for var in ['ALLUSERSPROFILE', 'ProgramData', 'SystemDrive']:
+        if os.environ.get (var):
+            config.environment [var] = os.environ [var]
 
 #eof lit.cfg
