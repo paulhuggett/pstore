@@ -26,6 +26,8 @@ set (pstore_http_fs_source "${CMAKE_CURRENT_BINARY_DIR}/fs.cpp")
 add_pstore_tool (
   pstore-broker-service
   "${pstore_http_fs_source}"
+  ../../http_server.hpp
+  "../../${pstore_broker_http_source}"
   ../../run_broker.cpp
   ../../run_broker.hpp
   ../../switches.cpp
@@ -47,7 +49,9 @@ else ()
   target_link_libraries (pstore-broker-service PRIVATE pstore-command-line)
 endif ()
 
-target_link_libraries (pstore-broker-service PRIVATE pstore-broker)
+target_link_libraries (
+  pstore-broker-service PRIVATE pstore-broker "${pstore_broker_http_library}"
+)
 
 # Run pstore-genromfs to create the structures for the HTTP server's built-in
 # file system.

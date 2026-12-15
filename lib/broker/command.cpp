@@ -94,11 +94,10 @@ namespace pstore::broker {
 
   // ctor
   // ~~~~
-  command_processor::command_processor (
-    unsigned num_read_threads,
-    gsl::not_null<std::optional<http::server_status> *> const http_status,
-    gsl::not_null<std::atomic<bool> *> uptime_done, std::chrono::seconds scavenge_threshold)
-          : http_status_{http_status}
+  command_processor::command_processor (unsigned num_read_threads, std::function<void ()> stop_http,
+                                        gsl::not_null<std::atomic<bool> *> uptime_done,
+                                        std::chrono::seconds scavenge_threshold)
+          : stop_http_{std::move (stop_http)}
           , uptime_done_{uptime_done}
           , delete_threshold_{scavenge_threshold}
           , num_read_threads_{num_read_threads} {
@@ -110,7 +109,7 @@ namespace pstore::broker {
   // ~~~~~~~
   void command_processor::suicide (brokerface::fifo_path const &, broker_command const &) {
     std::shared_ptr<scavenger> const scav = scavenger_.get ();
-    shutdown (this, scav.get (), sig_self_quit, num_read_threads_, http_status_, uptime_done_);
+    shutdown (this, scav.get (), sig_self_quit, num_read_threads_, stop_http_, uptime_done_);
   }
 
   // quit

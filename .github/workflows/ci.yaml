@@ -59,7 +59,7 @@ jobs:
             options:
             os: ubuntu-latest
 
-          # Builds pstore-httpd using libwebsockets with OpenSSL.
+          # Builds pstore-httpd and the broker using libwebsockets with OpenSSL.
           - name: Ubuntu-latest/gcc-13/Debug/libwebsockets
             apt_install: cmake libssl-dev ninja-build openssl
             build_type: Debug
@@ -81,7 +81,7 @@ jobs:
             generator: Visual Studio 17 2022
             os: windows-2022
 
-          # Builds pstore-httpd using libwebsockets with SChannel.
+          # Builds pstore-httpd and the broker using libwebsockets with SChannel.
           - name: Windows-2022/VS2022/Debug/libwebsockets
             build_type: Debug
             generator: Visual Studio 17 2022

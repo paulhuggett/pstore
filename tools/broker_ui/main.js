@@ -13,7 +13,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-const { app, BrowserWindow, /* ipcMain, */ nativeTheme } = require('electron')
+const { app, BrowserWindow, /* ipcMain, */ nativeTheme, session } = require('electron')
 const path = require('path')
 // Keep a global reference of the window object, if you don't, the window will
 // be closed automatically when the JavaScript object is garbage collected.
@@ -54,10 +54,23 @@ function createWindow () {
   return mainWindow
 }
 
+// The broker refuses WebSocket connections from web pages that it didn't serve. Our page is loaded from
+// a file so tell the broker that its connections come from the broker's own origin.
+function setBrokerOrigin () {
+  const filter = { urls: ['ws://localhost:*/*'] }
+  session.defaultSession.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
+    const requestHeaders = { ...details.requestHeaders, Origin: 'http://' + new URL(details.url).host }
+    callback({ requestHeaders })
+  })
+}
+
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
-app.on('ready', createWindow)
+app.on('ready', () => {
+  setBrokerOrigin()
+  createWindow()
+})
 
 // Quit when all windows are closed.
 app.on('window-all-closed', function () {

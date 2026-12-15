@@ -24,13 +24,8 @@ add_custom_command (
 )
 
 if (PSTORE_HTTPD_LWS)
-  # A prototype which replaces pstore-http's server with libwebsockets.
-  include (libwebsockets)
-  add_pstore_executable (
-    pstore-httpd lws_httpd.cpp lws_server.cpp lws_server.hpp
-                 "${pstore_http_fs_source}"
-  )
-  target_link_libraries (pstore-httpd PRIVATE websockets)
+  add_pstore_executable (pstore-httpd lws_httpd.cpp "${pstore_http_fs_source}")
+  target_link_libraries (pstore-httpd PUBLIC pstore-http-lws)
 else ()
   add_pstore_executable (pstore-httpd httpd.cpp "${pstore_http_fs_source}")
 endif ()

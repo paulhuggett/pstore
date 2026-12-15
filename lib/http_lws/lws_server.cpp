@@ -1,4 +1,4 @@
-//===- tools/httpd/lws_server.cpp -----------------------------------------===//
+//===- lib/http_lws/lws_server.cpp ----------------------------------------===//
 //===----------------------------------------------------------------------===//
 //
 // Part of the pstore project, under the Apache License v2.0 with LLVM Exceptions.
@@ -8,7 +8,7 @@
 //
 //===----------------------------------------------------------------------===//
 /// \file lws_server.cpp
-/// \brief A prototype HTTP/1.1, HTTP/2, and WebSockets server built on libwebsockets.
+/// \brief An HTTP/1.1, HTTP/2, and WebSockets server built on libwebsockets.
 ///
 /// libwebsockets runs everything on one thread: its functions must not be called from any other,
 /// with the exception of lws_cancel_service(). pstore's channels are published from arbitrary
@@ -20,7 +20,7 @@
 #  define WIN32_LEAN_AND_MEAN
 #endif
 
-#include "lws_server.hpp"
+#include "pstore/http_lws/lws_server.hpp"
 
 // Standard library includes
 #include <algorithm>
@@ -614,7 +614,7 @@ namespace {
 
 } // end anonymous namespace
 
-namespace pstore::httpd {
+namespace pstore::http_lws {
 
   // (ctor)
   // ~~~~~~
@@ -720,4 +720,4 @@ namespace pstore::httpd {
     return ok;
   }
 
-} // end namespace pstore::httpd
+} // end namespace pstore::http_lws

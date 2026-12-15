@@ -23,6 +23,7 @@
 #include <future>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <signal.h>
 #include <string>
 #include <type_traits>
@@ -39,20 +40,17 @@
 #include "pstore/brokerface/fifo_path.hpp"
 #include "pstore/brokerface/message_type.hpp"
 #include "pstore/config/config.hpp"
-#include "pstore/http/server.hpp"
-#include "pstore/http/server_status.hpp"
 #include "pstore/os/descriptor.hpp"
 #include "pstore/os/logging.hpp"
 #include "pstore/os/thread.hpp"
 #include "pstore/os/wsa_startup.hpp"
 #include "pstore/support/utf.hpp"
 
+#include "http_server.hpp"
 #include "switches.hpp"
 
 using namespace std::string_literals;
 using namespace pstore;
-
-extern romfs::romfs fs;
 
 namespace {
   // create thread
@@ -82,29 +80,18 @@ namespace {
   // create http worker thread
   // ~~~~~~~~~~~~~~~~~~~~~~~~~
   void create_http_worker_thread (gsl::not_null<std::vector<std::future<void>> *> const futures,
-                                  gsl::not_null<std::optional<http::server_status> *> http_status,
-                                  bool announce_port) {
-    if (!http_status->has_value ()) {
-      return;
-    }
+                                  gsl::not_null<http_server *> const http, bool announce_port) {
     futures->push_back (create_thread (
-      [announce_port] (std::optional<http::server_status> * const status) {
+      [announce_port] (http_server * const server) {
         thread_init ("http");
-        PSTORE_ASSERT (status->has_value ());
-
-        http::channel_container channels{
-          {"commits", http::channel_container_entry{&broker::commits_channel, &broker::commits_cv}},
-          {"uptime", http::channel_container_entry{&broker::uptime_channel, &broker::uptime_cv}},
-        };
-
-        http::server (fs, &status->value (), channels, [announce_port] (in_port_t const port) {
+        server->run ([announce_port] (in_port_t const port) {
           if (announce_port) {
             std::scoped_lock<decltype (broker::iomut)> lock{broker::iomut};
             std::cout << "HTTP listening on port " << port << std::endl;
           }
         });
       },
-      http_status.get ()));
+      http.get ()));
   }
 
   // create worker threads
@@ -149,15 +136,14 @@ namespace {
     return {p};
   }
 
-  // get http server status
-  // ~~~~~~~~~~~~~~~~~~~~~~
-  /// Create an HTTP server_status object which reflects the user's choice of port.
-  std::optional<http::server_status>
-  get_http_server_status (std::optional<in_port_t> const & port) {
-    if (port.has_value ()) {
-      return http::server_status{*port};
-    }
-    return std::nullopt;
+  // http channels
+  // ~~~~~~~~~~~~~
+  /// Returns the channels to which the HTTP server's clients may subscribe.
+  http::channel_container http_channels () {
+    return {
+      {"commits", http::channel_container_entry{&broker::commits_channel, &broker::commits_cv}},
+      {"uptime", http::channel_container_entry{&broker::uptime_channel, &broker::uptime_cv}},
+    };
   }
 } // namespace
 
@@ -190,28 +176,39 @@ int run_broker (switches const & opt) {
   std::vector<std::future<void>> futures;
   std::thread quit;
 
-  std::optional<http::server_status> http_status = get_http_server_status (opt.http_port);
+  // Empty if the HTTP server is disabled.
+  std::optional<http_server> http;
+  if (opt.http_port.has_value ()) {
+    http.emplace (*opt.http_port, http_channels ());
+  }
+  auto const stop_http = [&http] () {
+    if (http.has_value ()) {
+      http->stop ();
+    }
+  };
   std::atomic<bool> uptime_done{false};
 
   log (priority::notice, "starting threads");
   {
-    auto commands = std::make_shared<broker::command_processor> (opt.num_read_threads, &http_status,
+    auto commands = std::make_shared<broker::command_processor> (opt.num_read_threads, stop_http,
                                                                  &uptime_done, opt.scavenge_time);
     auto scav = std::make_shared<broker::scavenger> (commands);
     commands->attach_scavenger (scav);
 
     quit = create_quit_thread (make_weak (commands), make_weak (scav), opt.num_read_threads,
-                               &http_status, &uptime_done);
+                               stop_http, &uptime_done);
 
     futures = create_worker_threads (commands, fifo, scav, &uptime_done);
-    create_http_worker_thread (&futures, &http_status, opt.announce_http_port);
+    if (http.has_value ()) {
+      create_http_worker_thread (&futures, &*http, opt.announce_http_port);
+    }
 
     if (opt.playback_path.has_value ()) {
       broker::player playback_file (*opt.playback_path);
       while (auto msg = playback_file.read ()) {
         commands->push_command (std::move (msg), record_file.get ());
       }
-      shutdown (commands.get (), scav.get (), -1 /*signum*/, 0U /*num read threads*/, &http_status,
+      shutdown (commands.get (), scav.get (), -1 /*signum*/, 0U /*num read threads*/, stop_http,
                 &uptime_done);
     } else {
       for (auto ctr = 0U; ctr < opt.num_read_threads; ++ctr) {

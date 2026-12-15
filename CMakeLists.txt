@@ -116,7 +116,7 @@ option (PSTORE_WERROR "Compiler warnings are errors")
 option (PSTORE_FUZZTEST "Enable FuzzTest")
 cmake_dependent_option (
   PSTORE_HTTPD_LWS
-  "Build pstore-httpd using libwebsockets (HTTP/2 and TLS) rather than pstore-http's own server"
+  "Use libwebsockets (HTTP/2 and TLS) for pstore-httpd and the broker rather than pstore-http's own server"
   Off "PSTORE_EXCEPTIONS" Off
 )
 
@@ -322,7 +322,7 @@ endif ()
 if (PSTORE_ENABLE_BROKER)
   list (APPEND LIT_PARAMS --param broker)
 endif ()
-# Add the tests for the libwebsockets version of pstore-httpd.
+# Add the tests for the libwebsockets-based HTTP server.
 if (PSTORE_HTTPD_LWS)
   list (APPEND LIT_PARAMS --param httpd_lws)
   # The tests use the openssl tool to create a certificate.
