@@ -1,0 +1,10 @@
+## Exercises the libwebsockets-based pstore-httpd using HTTP/1.1, HTTP/2, TLS, and WebSockets.
+
+# %S = the test source directory
+# %binaries = the directories containing the executable binaries
+# %t = temporary file name unique to the test
+
+REQUIRES: httpd_lws, nodejs
+RUN: "%nodejs" "%S/lws_httpd.js" "%binaries" "%t"
+
+#eof lws_httpd.test

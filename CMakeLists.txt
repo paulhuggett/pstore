@@ -114,6 +114,11 @@ option (PSTORE_NOISY_UNIT_TESTS
 )
 option (PSTORE_WERROR "Compiler warnings are errors")
 option (PSTORE_FUZZTEST "Enable FuzzTest")
+cmake_dependent_option (
+  PSTORE_HTTPD_LWS
+  "Build pstore-httpd using libwebsockets (HTTP/2 and TLS) rather than pstore-http's own server"
+  Off "PSTORE_EXCEPTIONS" Off
+)
 
 
 if (PSTORE_FUZZTEST)
@@ -317,6 +322,10 @@ endif ()
 if (PSTORE_ENABLE_BROKER)
   list (APPEND LIT_PARAMS --param broker)
 endif ()
+# Add the tests for the libwebsockets version of pstore-httpd.
+if (PSTORE_HTTPD_LWS)
+  list (APPEND LIT_PARAMS --param httpd_lws)
+endif ()
 if (PSTORE_IS_INSIDE_LLVM)
   list (APPEND LIT_PARAMS --param is_inside_llvm)
 endif ()
@@ -385,6 +394,9 @@ else ()
   if (PSTORE_ENABLE_BROKER)
     add_dependencies (pstore-system-tests pstore-brokerd)
   endif (PSTORE_ENABLE_BROKER)
+  if (PSTORE_HTTPD_LWS)
+    add_dependencies (pstore-system-tests pstore-httpd)
+  endif (PSTORE_HTTPD_LWS)
   if (PSTORE_EXAMPLES)
     add_dependencies (pstore-system-tests pstore-examples)
   endif (PSTORE_EXAMPLES)

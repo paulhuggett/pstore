@@ -23,6 +23,16 @@ add_custom_command (
   DEPENDS pstore-genromfs
 )
 
-add_pstore_executable (pstore-httpd httpd.cpp "${pstore_http_fs_source}")
+if (PSTORE_HTTPD_LWS)
+  # A prototype which replaces pstore-http's server with libwebsockets.
+  include (libwebsockets)
+  add_pstore_executable (
+    pstore-httpd lws_httpd.cpp lws_server.cpp lws_server.hpp
+                 "${pstore_http_fs_source}"
+  )
+  target_link_libraries (pstore-httpd PRIVATE websockets)
+else ()
+  add_pstore_executable (pstore-httpd httpd.cpp "${pstore_http_fs_source}")
+endif ()
 target_link_libraries (pstore-httpd PUBLIC pstore-http pstore-command-line)
 run_pstore_unit_test (pstore-httpd pstore-http-unit-tests)
