@@ -21,11 +21,14 @@ if (PSTORE_IS_INSIDE_LLVM)
   set (LLVM_REQUIRES_RTTI Yes)
 endif ()
 
-set (pstore_http_fs_source "${CMAKE_CURRENT_BINARY_DIR}/fs.cpp")
+set (pstore_http_fs_source)
+if (PSTORE_HTTPD_LWS)
+  set (pstore_http_fs_source "${CMAKE_CURRENT_BINARY_DIR}/fs.cpp")
+endif ()
 
 add_pstore_tool (
   pstore-broker-service
-  "${pstore_http_fs_source}"
+  ${pstore_http_fs_source}
   ../../http_server.hpp
   "../../${pstore_broker_http_source}"
   ../../run_broker.cpp
@@ -50,18 +53,20 @@ else ()
 endif ()
 
 target_link_libraries (
-  pstore-broker-service PRIVATE pstore-broker "${pstore_broker_http_library}"
+  pstore-broker-service PRIVATE pstore-broker ${pstore_broker_http_library}
 )
 
-# Run pstore-genromfs to create the structures for the HTTP server's built-in
-# file system.
-add_custom_command (
-  COMMENT
-    "genromfs from ${CMAKE_CURRENT_SOURCE_DIR}/../../html to ${pstore_http_fs_source}"
-  COMMAND pstore-genromfs --var "::fs" "${CMAKE_CURRENT_SOURCE_DIR}/../../html"
-          > "${pstore_http_fs_source}"
-  OUTPUT "${pstore_http_fs_source}"
-  DEPENDS pstore-genromfs
-  WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
-  VERBATIM
-)
+if (PSTORE_HTTPD_LWS)
+  # Run pstore-genromfs to create the structures for the HTTP server's built-in
+  # file system.
+  add_custom_command (
+    COMMENT
+      "genromfs from ${CMAKE_CURRENT_SOURCE_DIR}/../../html to ${pstore_http_fs_source}"
+    COMMAND pstore-genromfs --var "::fs" "${CMAKE_CURRENT_SOURCE_DIR}/../../html"
+            > "${pstore_http_fs_source}"
+    OUTPUT "${pstore_http_fs_source}"
+    DEPENDS pstore-genromfs
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    VERBATIM
+  )
+endif ()

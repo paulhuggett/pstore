@@ -8,37 +8,41 @@
 //
 //===----------------------------------------------------------------------===//
 /// \file http_server.cpp
-/// \brief An implementation of the broker's HTTP server which uses the pstore-http library.
+/// \brief An implementation of the broker's HTTP server which uses libwebsockets.
 
 #include "http_server.hpp"
 
-#include <optional>
 #include <utility>
 
-#include "pstore/http/quit.hpp"
-#include "pstore/http/server.hpp"
-#include "pstore/http/server_status.hpp"
+#include "pstore/http_lws/lws_server.hpp"
 
 extern pstore::romfs::romfs fs;
 
 struct http_server::implementation {
-  implementation (in_port_t const port, pstore::http::channel_container c)
+  implementation (in_port_t const port, pstore::http_lws::channel_container c)
           : channels{std::move (c)}
-          , status{std::in_place, port} {}
+          , server{fs, channels, options (port)} {}
 
-  pstore::http::channel_container const channels;
-  std::optional<pstore::http::server_status> status;
+  static pstore::http_lws::lws_server_options options (in_port_t const port) {
+    pstore::http_lws::lws_server_options result;
+    result.port = port;
+    return result;
+  }
+
+  pstore::http_lws::channel_container const channels; // Must be first: the server refers to it.
+  pstore::http_lws::lws_server server;
 };
 
-http_server::http_server (in_port_t const port, pstore::http::channel_container channels)
+http_server::http_server (in_port_t const port, pstore::http_lws::channel_container channels)
         : impl_{std::make_unique<implementation> (port, std::move (channels))} {}
 
 http_server::~http_server () noexcept = default;
 
 void http_server::run (std::function<void (in_port_t)> const & notify_listening) {
-  pstore::http::server (fs, &*impl_->status, impl_->channels, notify_listening);
+  // If this fails, the reason has been logged. The broker continues without an HTTP server.
+  impl_->server.run (notify_listening);
 }
 
 void http_server::stop () {
-  pstore::http::quit (&impl_->status);
+  impl_->server.stop ();
 }

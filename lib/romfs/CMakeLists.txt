@@ -28,26 +28,6 @@ add_pstore_library (
 add_clang_tidy_target (pstore-romfs)
 target_link_libraries (pstore-romfs PUBLIC pstore-adt pstore-support)
 
-if (PSTORE_ENABLE_BROKER AND NOT PSTORE_EXCEPTIONS)
-  set (LLVM_REQUIRES_EH Yes)
-  set (LLVM_REQUIRES_RTTI Yes)
-  set (PSTORE_EXCEPTIONS Yes)
-
-  add_pstore_library (
-    TARGET pstore-romfs-ex
-    NAME romfs
-    SOURCES "${pstore_romfs_lib_src}"
-    HEADER_DIR "${pstore_romfs_include_dir}"
-    INCLUDES "${pstore_romfs_includes}"
-  )
-
-  set (LLVM_REQUIRES_EH No)
-  set (LLVM_REQUIRES_RTTI No)
-  set (PSTORE_EXCEPTIONS No)
-
-  target_link_libraries (pstore-romfs-ex PUBLIC pstore-adt-ex pstore-support-ex)
-endif (PSTORE_ENABLE_BROKER AND NOT PSTORE_EXCEPTIONS)
-
 if (PSTORE_BITCODE)
   add_pstore_library (
     TARGET pstore-romfs-bc

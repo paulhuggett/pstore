@@ -1,4 +1,4 @@
-//===- include/pstore/http/http_date.hpp ------------------*- mode: C++ -*-===//
+//===- include/pstore/http_lws/http_date.hpp --------------*- mode: C++ -*-===//
 //*  _     _   _               _       _        *
 //* | |__ | |_| |_ _ __     __| | __ _| |_ ___  *
 //* | '_ \| __| __| '_ \   / _` |/ _` | __/ _ \ *
@@ -15,18 +15,18 @@
 //===----------------------------------------------------------------------===//
 /// \file http_date.hpp
 /// \brief Functions to return a dated formatted for HTTP.
-#ifndef PSTORE_HTTP_HTTP_DATE_HPP
-#define PSTORE_HTTP_HTTP_DATE_HPP
+#ifndef PSTORE_HTTP_LWS_HTTP_DATE_HPP
+#define PSTORE_HTTP_LWS_HTTP_DATE_HPP
 
 #include <chrono>
 #include <ctime>
 #include <string>
 
-namespace pstore::http {
+namespace pstore::http_lws {
 
   std::string http_date (std::chrono::system_clock::time_point time);
   std::string http_date (std::time_t time);
 
-} // end namespace pstore::http
+} // end namespace pstore::http_lws
 
-#endif // PSTORE_HTTP_HTTP_DATE_HPP
+#endif // PSTORE_HTTP_LWS_HTTP_DATE_HPP

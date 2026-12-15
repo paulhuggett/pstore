@@ -30,7 +30,7 @@ jobs:
           # Ubuntu builds
           # ~~~~~~~~~~~~~
           - name: Ubuntu-latest/gcc-13/Debug
-            apt_install: cmake ninja-build
+            apt_install: cmake libssl-dev ninja-build openssl
             build_type: Debug
             cxx_compiler: -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_C_COMPILER=gcc-13
             generator: Ninja
@@ -38,7 +38,7 @@ jobs:
             os: ubuntu-latest
 
           - name: Ubuntu-latest/gcc-13/Release
-            apt_install: cmake
+            apt_install: cmake libssl-dev openssl
             build_type: Release
             cxx_compiler: -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_C_COMPILER=gcc-13
             generator: Unix Makefiles
@@ -46,7 +46,7 @@ jobs:
 
 
           - name: Ubuntu-latest/clang-22/Debug
-            apt_install: cmake valgrind ninja-build
+            apt_install: cmake libssl-dev ninja-build openssl valgrind
             build_type: Debug
             cxx_compiler: -DCMAKE_CXX_COMPILER=clang++-22 -DCMAKE_C_COMPILER=clang-22
             generator: Ninja
@@ -56,20 +56,20 @@ jobs:
             os: ubuntu-latest
 
           - name: Ubuntu-latest/clang-22/Release
-            apt_install: cmake ninja-build
+            apt_install: cmake libssl-dev ninja-build openssl
             build_type: Release
             cxx_compiler: -DCMAKE_CXX_COMPILER=clang++-22 -DCMAKE_C_COMPILER=clang-22
             generator: Ninja
             options:
             os: ubuntu-latest
 
-          # Builds pstore-httpd and the broker using libwebsockets with OpenSSL.
-          - name: Ubuntu-latest/gcc-13/Debug/libwebsockets
-            apt_install: cmake libssl-dev ninja-build openssl
+          # Builds without pstore-httpd and the broker's HTTP server.
+          - name: Ubuntu-latest/gcc-13/Debug/no-http
+            apt_install: cmake ninja-build
             build_type: Debug
             cxx_compiler: -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_C_COMPILER=gcc-13
             generator: Ninja
-            options: -DPSTORE_HTTPD_LWS=Yes
+            options: -DPSTORE_HTTPD_LWS=No
             os: ubuntu-latest
 
           # Windows builds
@@ -83,13 +83,6 @@ jobs:
           - name: Windows-2022/VS2022/Release
             build_type: Release
             generator: Visual Studio 17 2022
-            os: windows-2022
-
-          # Builds pstore-httpd and the broker using libwebsockets with SChannel.
-          - name: Windows-2022/VS2022/Debug/libwebsockets
-            build_type: Debug
-            generator: Visual Studio 17 2022
-            options: -DPSTORE_HTTPD_LWS=Yes
             os: windows-2022
 
     name: ${{ matrix.name }}
