@@ -34,9 +34,6 @@ include (CheckCXXSourceCompiles)
 include (CheckIncludeFiles)
 include (CheckIncludeFileCXX)
 
-include (TestBigEndian)
-test_big_endian (PSTORE_IS_BIG_ENDIAN)
-
 if (APPLE)
   check_include_file_cxx ("os/log.h" PSTORE_HAVE_OSLOG_H)
 endif ()
@@ -52,15 +49,6 @@ check_include_files (
 )
 check_include_files ("syslog.h" PSTORE_HAVE_SYS_LOG_H)
 check_include_files ("pthread_np.h" PSTORE_HAVE_PTHREAD_NP_H)
-
-check_cxx_source_compiles (
-  "#include <cstdlib>
-    __attribute__((noreturn)) int f () {
-        std::exit(0);
-    }
-    int main () {}"
-  PSTORE_HAVE_ATTRIBUTE_NORETURN
-)
 
 if (NOT PSTORE_DISABLE_UINT128_T)
   check_cxx_source_compiles (

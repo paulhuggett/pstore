@@ -88,7 +88,7 @@ namespace {
       case '{':
       case '}':
       case '|':
-      case '"': result += '\\'; PSTORE_FALLTHROUGH;
+      case '"': result += '\\'; [[fallthrough]];
       default: result += c; break;
       }
     }

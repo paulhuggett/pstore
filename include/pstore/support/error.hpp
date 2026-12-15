@@ -143,7 +143,7 @@ namespace pstore {
 
   template <typename Exception,
             typename = std::enable_if_t<std::is_base_of_v<std::exception, Exception>>>
-  PSTORE_NO_RETURN void raise_exception (Exception const & exc) {
+  [[noreturn]] void raise_exception (Exception const & exc) {
 #ifdef PSTORE_EXCEPTIONS
     throw exc;
 #else
@@ -157,20 +157,20 @@ namespace pstore {
   }
 
   template <typename ErrorCode>
-  PSTORE_NO_RETURN void raise_error_code (ErrorCode erc) {
+  [[noreturn]] void raise_error_code (ErrorCode erc) {
     raise_exception (std::system_error{erc});
   }
   template <typename ErrorCode, typename StrType>
-  PSTORE_NO_RETURN void raise_error_code (ErrorCode erc, StrType const & what) {
+  [[noreturn]] void raise_error_code (ErrorCode erc, StrType const & what) {
     raise_exception (std::system_error{erc, what});
   }
 
   template <typename ErrorType>
-  PSTORE_NO_RETURN void raise (ErrorType erc) {
+  [[noreturn]] void raise (ErrorType erc) {
     raise_error_code (make_error_code (erc));
   }
   template <typename ErrorType, typename StrType>
-  PSTORE_NO_RETURN void raise (ErrorType erc, StrType const & what) {
+  [[noreturn]] void raise (ErrorType erc, StrType const & what) {
     raise_error_code (make_error_code (erc), what);
   }
 

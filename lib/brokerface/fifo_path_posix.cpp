@@ -79,8 +79,7 @@ namespace {
     return pipe;
   }
 
-  PSTORE_NO_RETURN void raise_cannot_create_fifo (pstore::gsl::czstring const path,
-                                                  int const errcode) {
+  [[noreturn]] void raise_cannot_create_fifo (pstore::gsl::czstring const path, int const errcode) {
     std::ostringstream str;
     str << "Could not create FIFO at " << pstore::quoted (path);
     raise (pstore::errno_erc{errcode}, str.str ());

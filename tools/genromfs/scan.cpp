@@ -36,8 +36,6 @@
 #include "copy.hpp"
 #include "directory_entry.hpp"
 
-using namespace std::string_literals;
-
 namespace {
 
   unsigned add_directory (directory_container & directory, std::string const & path_name,
@@ -53,18 +51,11 @@ namespace {
     return count + 1U;
   }
 
-  bool ends_with (std::string const & str, std::string const & suffix) {
-    auto const suffix_size = suffix.size ();
-    auto const str_size = str.size ();
-    return str_size >= suffix_size &&
-           str.compare (str_size - suffix_size, suffix_size, suffix) == 0;
-  }
-
   bool skip_file (std::string const & name) {
     if (name.length () == 0 || name.front () == '.') {
       return true;
     }
-    return ends_with (name, "~"s);
+    return name.ends_with ('~');
   }
 
 } // end anonymous namespace

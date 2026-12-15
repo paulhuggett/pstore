@@ -131,8 +131,8 @@ TEST_F (Database, GetLocationOverflows) {
   db.set_vacuum_mode (pstore::database::vacuum_mode::disabled);
 
   auto const addr = std::numeric_limits<pstore::address>::max ();
-  PSTORE_STATIC_ASSERT (std::numeric_limits<std::size_t>::max () >=
-                        std::numeric_limits<std::uint64_t>::max ());
+  static_assert (std::numeric_limits<std::size_t>::max () >=
+                 std::numeric_limits<std::uint64_t>::max ());
   std::size_t const size = std::numeric_limits<std::uint64_t>::max () - addr.absolute () + 1U;
   ASSERT_TRUE (addr + size < addr); // This addition is attended to overflow.
   check_for_error ([&db, addr, size] () { db.getro (addr, size); },
@@ -199,7 +199,7 @@ TEST_F (Database, Allocate16BytesAligned1024) {
 
   constexpr unsigned size = 16;
   constexpr unsigned align = 1024;
-  PSTORE_STATIC_ASSERT (align > pstore::leader_size + sizeof (pstore::trailer));
+  static_assert (align > pstore::leader_size + sizeof (pstore::trailer));
 
   pstore::address addr = db.allocate (size, align);
   EXPECT_EQ (0U, addr.absolute () % align);

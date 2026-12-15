@@ -403,8 +403,7 @@ namespace pstore::http {
                                  close_status_code const status) {
     log (logger::priority::info,
          "Sending close frame code=", static_cast<std::uint16_t> (status));
-    PSTORE_STATIC_ASSERT (
-      (std::is_same_v<std::underlying_type_t<close_status_code>, std::uint16_t>) );
+    static_assert (std::is_same_v<std::underlying_type_t<close_status_code>, std::uint16_t>);
     std::uint16_t const ns = host_to_network (static_cast<std::uint16_t> (status));
     return send_message (sender, io, opcode::close, as_bytes (gsl::make_span (&ns, 1)));
   }

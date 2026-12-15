@@ -115,13 +115,13 @@ namespace pstore {
     PSTORE_ASSERT (std::distance (std::begin (data_), out) +
                      std::distance (std::begin (u.Data4), std::end (u.Data4)) ==
                    elements);
-    PSTORE_STATIC_ASSERT (sizeof (u.Data4[0]) == sizeof (std::uint8_t));
+    static_assert (sizeof (u.Data4[0]) == sizeof (std::uint8_t));
     std::copy (std::begin (u.Data4), std::end (u.Data4), out);
   }
 #elif defined(__APPLE__)
   uuid::uuid (uuid_t const & bytes) {
-    PSTORE_STATIC_ASSERT (sizeof (bytes[0]) == sizeof (value_type));
-    PSTORE_STATIC_ASSERT (sizeof (bytes) / sizeof (bytes[0]) == elements);
+    static_assert (sizeof (bytes[0]) == sizeof (value_type));
+    static_assert (sizeof (bytes) / sizeof (bytes[0]) == elements);
     std::copy (std::begin (bytes), std::end (bytes), data_.begin ());
   }
 #endif

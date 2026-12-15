@@ -158,18 +158,18 @@ namespace pstore {
 
   // Assert the size, offset, and alignment of the structure and its fields to ensure file format
   // compatibility across compilers and hosts.
-  PSTORE_STATIC_ASSERT (offsetof (header::body, signature1) == 0);
-  PSTORE_STATIC_ASSERT (offsetof (header::body, signature2) == 4);
-  PSTORE_STATIC_ASSERT (offsetof (header::body, version) == 8);
-  PSTORE_STATIC_ASSERT (offsetof (header::body, header_size) == 12);
-  PSTORE_STATIC_ASSERT (offsetof (header::body, id) == 16);
-  PSTORE_STATIC_ASSERT (sizeof (header::body) == 32);
+  static_assert (offsetof (header::body, signature1) == 0);
+  static_assert (offsetof (header::body, signature2) == 4);
+  static_assert (offsetof (header::body, version) == 8);
+  static_assert (offsetof (header::body, header_size) == 12);
+  static_assert (offsetof (header::body, id) == 16);
+  static_assert (sizeof (header::body) == 32);
 
-  PSTORE_STATIC_ASSERT (offsetof (header, a) == 0);
-  PSTORE_STATIC_ASSERT (offsetof (header, crc) == 32);
-  PSTORE_STATIC_ASSERT (offsetof (header, footer_pos) == 40);
-  PSTORE_STATIC_ASSERT (alignof (header) == 8);
-  PSTORE_STATIC_ASSERT (sizeof (header) == 48);
+  static_assert (offsetof (header, a) == 0);
+  static_assert (offsetof (header, crc) == 32);
+  static_assert (offsetof (header, footer_pos) == 40);
+  static_assert (alignof (header) == 8);
+  static_assert (sizeof (header) == 48);
 
   /// \brief The lock-block is a small struct placed immediately after the file header which is
   /// used by the transaction lock.
@@ -186,10 +186,10 @@ namespace pstore {
 
   // Assert the size, offset, and alignment of the structure and its fields to ensure file format
   // compatibility across compilers and hosts.
-  PSTORE_STATIC_ASSERT (offsetof (lock_block, vacuum_lock) == 0);
-  PSTORE_STATIC_ASSERT (offsetof (lock_block, transaction_lock) == 8);
-  PSTORE_STATIC_ASSERT (alignof (lock_block) == 8);
-  PSTORE_STATIC_ASSERT (sizeof (lock_block) == 16);
+  static_assert (offsetof (lock_block, vacuum_lock) == 0);
+  static_assert (offsetof (lock_block, transaction_lock) == 8);
+  static_assert (alignof (lock_block) == 8);
+  static_assert (sizeof (lock_block) == 16);
 
   constexpr auto leader_size = sizeof (header) + sizeof (lock_block);
 
@@ -276,23 +276,23 @@ namespace pstore {
 
   // Assert the size, offset, and alignment of the structure and its fields to ensure file format
   // compatibility across compilers and hosts.
-  PSTORE_STATIC_ASSERT (offsetof (trailer::body, signature1) == 0);
-  PSTORE_STATIC_ASSERT (offsetof (trailer::body, generation) == 8);
-  PSTORE_STATIC_ASSERT (offsetof (trailer::body, unused1) == 12);
-  PSTORE_STATIC_ASSERT (offsetof (trailer::body, size) == 16);
-  PSTORE_STATIC_ASSERT (offsetof (trailer::body, time) == 24);
-  PSTORE_STATIC_ASSERT (offsetof (trailer::body, prev_generation) == 32);
-  PSTORE_STATIC_ASSERT (offsetof (trailer::body, index_records) == 40);
-  PSTORE_STATIC_ASSERT (offsetof (trailer::body, unused2) == 88);
-  PSTORE_STATIC_ASSERT (offsetof (trailer::body, unused3) == 92);
-  PSTORE_STATIC_ASSERT (alignof (trailer::body) == 8);
-  PSTORE_STATIC_ASSERT (sizeof (trailer::body) == 96);
+  static_assert (offsetof (trailer::body, signature1) == 0);
+  static_assert (offsetof (trailer::body, generation) == 8);
+  static_assert (offsetof (trailer::body, unused1) == 12);
+  static_assert (offsetof (trailer::body, size) == 16);
+  static_assert (offsetof (trailer::body, time) == 24);
+  static_assert (offsetof (trailer::body, prev_generation) == 32);
+  static_assert (offsetof (trailer::body, index_records) == 40);
+  static_assert (offsetof (trailer::body, unused2) == 88);
+  static_assert (offsetof (trailer::body, unused3) == 92);
+  static_assert (alignof (trailer::body) == 8);
+  static_assert (sizeof (trailer::body) == 96);
 
-  PSTORE_STATIC_ASSERT (offsetof (trailer, a) == 0);
-  PSTORE_STATIC_ASSERT (offsetof (trailer, crc) == 96);
-  PSTORE_STATIC_ASSERT (offsetof (trailer, signature2) == 104);
-  PSTORE_STATIC_ASSERT (alignof (trailer) == 8);
-  PSTORE_STATIC_ASSERT (sizeof (trailer) == 112);
+  static_assert (offsetof (trailer, a) == 0);
+  static_assert (offsetof (trailer, crc) == 96);
+  static_assert (offsetof (trailer, signature2) == 104);
+  static_assert (alignof (trailer) == 8);
+  static_assert (sizeof (trailer) == 112);
 
 } // namespace pstore
 

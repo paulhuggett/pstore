@@ -22,7 +22,7 @@
 
 TEST (Sha1, Test1) {
   char const test[] = {'a', 'b', 'c'};
-  PSTORE_STATIC_ASSERT (sizeof (char) == sizeof (std::uint8_t));
+  static_assert (sizeof (char) == sizeof (std::uint8_t));
 
   pstore::http::sha1 sha;
   sha.input (pstore::gsl::make_span (reinterpret_cast<std::uint8_t const *> (test),

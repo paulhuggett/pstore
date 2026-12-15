@@ -288,7 +288,7 @@ namespace pstore::brokerface {
   template <typename ConditionVariable>
   void channel<ConditionVariable>::remove (subscriber_type * sub) noexcept {
     std::scoped_lock<std::mutex> const lock{mut_};
-    PSTORE_ASSERT (subscribers_.find (sub) != subscribers_.end ());
+    PSTORE_ASSERT (subscribers_.contains (sub));
     subscribers_.erase (sub);
   }
 
