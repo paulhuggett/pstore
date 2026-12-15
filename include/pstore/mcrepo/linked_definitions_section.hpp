@@ -91,10 +91,9 @@ namespace pstore {
       using iterator = value_type *;
       using const_iterator = value_type const *;
 
-      template <typename Iterator,
-                typename = typename std::enable_if_t<
-                  std::is_same_v<typename std::iterator_traits<Iterator>::value_type, value_type>>>
-      linked_definitions (Iterator begin, Iterator end);
+      template <typename Iterator>
+      linked_definitions (Iterator begin, Iterator end)
+        requires std::is_same_v<typename std::iterator_traits<Iterator>::value_type, value_type>;
 
       linked_definitions (linked_definitions const &) = delete;
       linked_definitions & operator= (linked_definitions const &) = delete;
@@ -167,8 +166,9 @@ namespace pstore {
     static_assert (offsetof (linked_definitions::value_type, unused) == 20);
     static_assert (offsetof (linked_definitions::value_type, pointer) == 24);
 
-    template <typename Iterator, typename>
+    template <typename Iterator>
     linked_definitions::linked_definitions (Iterator begin, Iterator end)
+      requires std::is_same_v<typename std::iterator_traits<Iterator>::value_type, value_type>
             : size_{details::udistance (begin, end)} {
       std::copy (begin, end, &definitions_[0]);
 

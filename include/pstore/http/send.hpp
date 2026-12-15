@@ -16,6 +16,7 @@
 #ifndef PSTORE_HTTP_SEND_HPP
 #define PSTORE_HTTP_SEND_HPP
 
+#include <concepts>
 #include <cstdint>
 #include <sstream>
 #include <string>
@@ -44,8 +45,7 @@ namespace pstore::http {
     return send (sender, io, os.str ());
   }
 
-  template <typename Sender, typename IO, typename T,
-            typename = typename std::enable_if_t<std::is_integral_v<T>>>
+  template <typename Sender, typename IO, std::integral T>
   error_or<IO> send (Sender sender, IO io, T v) {
     T const nv = host_to_network (v);
     return send (sender, io, as_bytes (gsl::make_span (&nv, 1)));

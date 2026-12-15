@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <concepts>
 #include <cstdint>
 #include <limits>
 #include <unordered_map>
@@ -82,14 +83,14 @@ namespace pstore::http {
 
   namespace details {
 
-    template <typename ValueType, unsigned Bits,
-              typename = std::enable_if_t<Bits<sizeof (ValueType) * 8>> struct max_value {
+    template <typename ValueType, unsigned Bits>
+      requires (Bits < sizeof (ValueType) * 8)
+    struct max_value {
       static constexpr auto value = static_cast<ValueType> ((ValueType{1} << Bits) - 1);
     };
 
-    template <unsigned Index, unsigned Bits, typename ValueType,
-              typename = std::enable_if_t<std::is_unsigned_v<ValueType> &&
-                                          Index + Bits <= sizeof (ValueType) * 8>>
+    template <unsigned Index, unsigned Bits, std::unsigned_integral ValueType>
+      requires (Index + Bits <= sizeof (ValueType) * 8)
     ValueType & assign (ValueType & value_, ValueType v) noexcept {
       static constexpr auto mask = max_value<ValueType, Bits>::value;
       PSTORE_ASSERT (v <= mask);
@@ -98,9 +99,8 @@ namespace pstore::http {
       return value_;
     }
 
-    template <unsigned Index, unsigned Bits, typename ValueType,
-              typename = std::enable_if_t<std::is_unsigned_v<ValueType> &&
-                                          Index + Bits <= sizeof (ValueType) * 8>>
+    template <unsigned Index, unsigned Bits, std::unsigned_integral ValueType>
+      requires (Index + Bits <= sizeof (ValueType) * 8)
     ValueType extract (ValueType const value_) noexcept {
       return (value_ >> Index) & max_value<ValueType, Bits>::value;
     }

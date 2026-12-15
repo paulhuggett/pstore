@@ -26,8 +26,8 @@ namespace {
   using placement_unique_ptr = std::unique_ptr<T, decltype (&nop_free)>;
 
   template <class T, class... Args>
-  std::enable_if_t<!std::is_array<T>::value, placement_unique_ptr<T>>
-  make_placement_unique_ptr (void * ptr, Args &&... args) {
+    requires (!std::is_array_v<T>)
+  placement_unique_ptr<T> make_placement_unique_ptr (void * ptr, Args &&... args) {
     return placement_unique_ptr<T>{new (ptr) T (std::forward<Args> (args)...), &nop_free};
   }
 

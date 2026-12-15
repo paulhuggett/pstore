@@ -202,8 +202,8 @@ namespace pstore {
       /// a StandardLayoutType.
       /// \param s  A span of instances which may contain zero or more members.
       /// \return The number of bytes read.
-      template <typename ElementType, std::ptrdiff_t Extent,
-                typename = std::enable_if_t<std::is_standard_layout_v<ElementType>>>
+      template <typename ElementType, std::ptrdiff_t Extent>
+        requires std::is_standard_layout_v<ElementType>
       std::size_t read_span (gsl::span<ElementType, Extent> const s) {
         auto const size = s.size_bytes ();
         PSTORE_ASSERT (size >= 0);
@@ -213,7 +213,8 @@ namespace pstore {
       }
 
       /// \brief Reads a series of raw bytes from the file as an instance of type T.
-      template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+      template <typename T>
+        requires std::is_standard_layout_v<T>
       void read (T * const t) {
         PSTORE_ASSERT (t != nullptr);
         if (this->read_buffer (reinterpret_cast<std::byte *> (t), sizeof (T)) != sizeof (T)) {
@@ -224,8 +225,8 @@ namespace pstore {
 
       ///@{
       /// \brief Writes instances of a standard-layout type to the file.
-      template <typename SpanType, typename = typename std::enable_if_t<
-                                     std::is_standard_layout_v<typename SpanType::element_type>>>
+      template <typename SpanType>
+        requires std::is_standard_layout_v<typename SpanType::element_type>
       void write_span (SpanType const & s) {
         auto const bytes = s.size_bytes ();
         PSTORE_ASSERT (bytes >= 0);
@@ -234,7 +235,8 @@ namespace pstore {
       }
 
       /// \brief Writes 't' as a series of raw bytes to the file.
-      template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+      template <typename T>
+        requires std::is_standard_layout_v<T>
       void write (T const & t) {
         this->write_buffer (reinterpret_cast<std::byte const *> (&t), sizeof (T));
       }

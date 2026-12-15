@@ -141,8 +141,8 @@ namespace std {
 
 namespace pstore {
 
-  template <typename Exception,
-            typename = std::enable_if_t<std::is_base_of_v<std::exception, Exception>>>
+  template <typename Exception>
+    requires std::is_base_of_v<std::exception, Exception>
   [[noreturn]] void raise_exception (Exception const & exc) {
 #ifdef PSTORE_EXCEPTIONS
     throw exc;

@@ -130,22 +130,26 @@ namespace pstore {
 
   /// Derives the correct type for the bitmap field of a sparse_array<> given the maximum index
   /// value.
-  template <std::uintmax_t V, typename Enable = void>
+  template <std::uintmax_t V>
   struct sparray_bitmap;
   template <std::uintmax_t V>
-  struct sparray_bitmap<V, std::enable_if_t<(V <= 8U)>> {
+    requires (V <= 8U)
+  struct sparray_bitmap<V> {
     using type = std::uint8_t;
   };
   template <std::uintmax_t V>
-  struct sparray_bitmap<V, std::enable_if_t<(V > 8U && V <= 16U)>> {
+    requires (V > 8U && V <= 16U)
+  struct sparray_bitmap<V> {
     using type = std::uint16_t;
   };
   template <std::uintmax_t V>
-  struct sparray_bitmap<V, std::enable_if_t<(V > 16U && V <= 32U)>> {
+    requires (V > 16U && V <= 32U)
+  struct sparray_bitmap<V> {
     using type = std::uint32_t;
   };
   template <std::uintmax_t V>
-  struct sparray_bitmap<V, std::enable_if_t<(V > 32U && V <= 64U)>> {
+    requires (V > 32U && V <= 64U)
+  struct sparray_bitmap<V> {
     using type = std::uint64_t;
   };
 
@@ -449,8 +453,8 @@ namespace pstore {
 
     /// Computes the bitmap value given a pair of iterators which will produce the
     /// sequence of indices to be present in a sparse array.
-    template <typename InputIterator, typename = std::enable_if_t<std::is_unsigned_v<
-                                        typename std::iterator_traits<InputIterator>::value_type>>>
+    template <typename InputIterator>
+      requires std::is_unsigned_v<typename std::iterator_traits<InputIterator>::value_type>
     static BitmapType bitmap (InputIterator first, InputIterator last);
 
     /// The implementation of operator[].
@@ -582,7 +586,8 @@ namespace pstore {
   // bitmap
   // ~~~~~~
   template <typename ValueType, typename BitmapType>
-  template <typename InputIterator, typename>
+  template <typename InputIterator>
+    requires std::is_unsigned_v<typename std::iterator_traits<InputIterator>::value_type>
   BitmapType sparse_array<ValueType, BitmapType>::bitmap (InputIterator first, InputIterator last) {
     return std::accumulate (
       first, last, BitmapType{0U},

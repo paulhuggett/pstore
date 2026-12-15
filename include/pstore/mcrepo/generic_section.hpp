@@ -20,6 +20,7 @@
 #define PSTORE_MCREPO_GENERIC_SECTION_HPP
 
 #include <algorithm>
+#include <concepts>
 #include <memory>
 #include <cstring>
 
@@ -272,8 +273,7 @@ namespace pstore {
 
       /// A helper function which returns the distance between two iterators,
       /// clamped to the maximum range of IntType.
-      template <typename IntType, typename Iterator,
-                typename = typename std::enable_if_t<std::is_unsigned_v<IntType>>>
+      template <std::unsigned_integral IntType, typename Iterator>
       static IntType set_size (Iterator first, Iterator last);
 
       /// Calculates the size of a region in the section including any necessary
@@ -336,7 +336,7 @@ namespace pstore {
 
     // set size
     // ~~~~~~~~
-    template <typename IntType, typename Iterator, typename>
+    template <std::unsigned_integral IntType, typename Iterator>
     inline IntType generic_section::set_size (Iterator first, Iterator last) {
       auto const size = std::distance (first, last);
       if (size <= 0) {

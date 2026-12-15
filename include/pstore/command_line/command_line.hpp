@@ -16,6 +16,7 @@
 #ifndef PSTORE_COMMAND_LINE_COMMAND_LINE_HPP
 #define PSTORE_COMMAND_LINE_COMMAND_LINE_HPP
 
+#include <concepts>
 #include <functional>
 #include <list>
 #include <iostream>
@@ -36,7 +37,7 @@ namespace pstore::command_line {
 
   namespace details {
 
-    template <typename T, typename = std::enable_if_t<std::is_unsigned_v<T>>>
+    template <std::unsigned_integral T>
     constexpr int int_cast (T value) noexcept {
       using common = std::common_type_t<T, unsigned>;
       return static_cast<int> (

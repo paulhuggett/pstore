@@ -87,7 +87,8 @@ namespace pstore {
         constexpr span_iterator (span_iterator<Span, false> const & other) noexcept
                 : span_iterator (other.span_, other.index_) {}
 
-        template <bool OtherIsConst = IsConst, typename = std::enable_if_t<OtherIsConst>>
+        template <bool OtherIsConst = IsConst>
+          requires OtherIsConst
         // NOLINTNEXTLINE(hicpp-explicit-conversions)
         constexpr span_iterator (span_iterator<Span, true> const & other) noexcept
                 : span_iterator (other.span_, other.index_) {}
@@ -97,7 +98,8 @@ namespace pstore {
           index_ = rhs.index_;
           return *this;
         }
-        template <bool OtherIsConst = IsConst, typename = std::enable_if_t<OtherIsConst>>
+        template <bool OtherIsConst = IsConst>
+          requires OtherIsConst
         span_iterator & operator= (span_iterator<Span, true> const & rhs) noexcept {
           span_ = rhs.span_;
           index_ = rhs.index_;
@@ -488,8 +490,8 @@ namespace pstore {
       return {reinterpret_cast<std::uint8_t const *> (s.data ()), s.size_bytes ()};
     }
 
-    template <typename ElementType, std::ptrdiff_t Extent,
-              typename = std::enable_if_t<!std::is_const_v<ElementType>>>
+    template <typename ElementType, std::ptrdiff_t Extent>
+      requires (!std::is_const_v<ElementType>)
     span<std::uint8_t, details::calculate_byte_size<ElementType, Extent>::value>
     as_writeable_bytes (span<ElementType, Extent> s) noexcept {
       return {reinterpret_cast<std::uint8_t *> (s.data ()), s.size_bytes ()};
