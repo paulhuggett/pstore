@@ -59,6 +59,15 @@ jobs:
             options:
             os: ubuntu-latest
 
+          # Builds pstore-httpd using libwebsockets with OpenSSL.
+          - name: Ubuntu-latest/gcc-13/Debug/libwebsockets
+            apt_install: cmake libssl-dev ninja-build openssl
+            build_type: Debug
+            cxx_compiler: -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_C_COMPILER=gcc-13
+            generator: Ninja
+            options: -DPSTORE_HTTPD_LWS=Yes
+            os: ubuntu-latest
+
           # Windows builds
           # ~~~~~~~~~~~~~~
           - name: Windows-2022/VS2022/Debug
@@ -70,6 +79,13 @@ jobs:
           - name: Windows-2022/VS2022/Release
             build_type: Release
             generator: Visual Studio 17 2022
+            os: windows-2022
+
+          # Builds pstore-httpd using libwebsockets with SChannel.
+          - name: Windows-2022/VS2022/Debug/libwebsockets
+            build_type: Debug
+            generator: Visual Studio 17 2022
+            options: -DPSTORE_HTTPD_LWS=Yes
             os: windows-2022
 
     name: ${{ matrix.name }}
