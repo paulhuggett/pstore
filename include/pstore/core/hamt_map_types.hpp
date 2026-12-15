@@ -221,8 +221,8 @@ namespace pstore {
 
         /// Returns the address with the tag bits removed. The delta bit is stripped only from
         /// branch addresses: a leaf address is 4-byte aligned and bit 2 is part of the address.
-        template <typename T, typename = typename std::enable_if_t<
-                                is_any_of<T, branch, branch_delta, linear_node>::value>>
+        template <typename T>
+          requires is_any_of<T, branch, branch_delta, linear_node>::value
         [[nodiscard]] typed_address<T> untag_address () const noexcept {
           auto const a = to_address ().absolute ();
           // If branch_bit is set, shift it into the delta_bit position to form the mask.
@@ -231,18 +231,18 @@ namespace pstore {
           return typed_address<T>::make (a & ~mask);
         }
 
-        template <typename Ptr,
-                  typename = typename std::enable_if_t<is_any_of<
-                    typename std::pointer_traits<Ptr>::element_type, branch, linear_node>::value>>
+        template <typename Ptr>
+          requires is_any_of<typename std::pointer_traits<Ptr>::element_type, branch,
+                             linear_node>::value
         [[nodiscard]] Ptr untag () const noexcept {
           return reinterpret_cast<Ptr> (reinterpret_cast<std::uintptr_t> (branch_) & ~branch_bit &
                                         ~heap_bit);
         }
 
       private:
-        template <typename Ptr,
-                  typename = typename std::enable_if_t<is_any_of<
-                    typename std::pointer_traits<Ptr>::element_type, branch, linear_node>::value>>
+        template <typename Ptr>
+          requires is_any_of<typename std::pointer_traits<Ptr>::element_type, branch,
+                             linear_node>::value
         [[nodiscard]] static Ptr tag (Ptr t) noexcept {
           return reinterpret_cast<Ptr> (reinterpret_cast<std::uintptr_t> (t) | branch_bit |
                                         heap_bit);
@@ -458,9 +458,8 @@ namespace pstore {
         /// position within the linear node instance of the child record. If not found,
         /// returns the pair index_pointer (), details::not_found.
 
-        template <
-          typename KeyType, typename OtherKeyType, typename KeyEqual,
-          typename = typename std::enable_if_t<serialize::is_compatible_v<KeyType, OtherKeyType>>>
+        template <typename KeyType, typename OtherKeyType, typename KeyEqual>
+          requires serialize::is_compatible_v<KeyType, OtherKeyType>
         auto lookup (database const & db, OtherKeyType const & key, KeyEqual equal) const
           -> std::pair<index_pointer const, std::size_t>;
 
@@ -504,7 +503,8 @@ namespace pstore {
 
       // lookup
       // ~~~~~~
-      template <typename KeyType, typename OtherKeyType, typename KeyEqual, typename>
+      template <typename KeyType, typename OtherKeyType, typename KeyEqual>
+        requires serialize::is_compatible_v<KeyType, OtherKeyType>
       auto linear_node::lookup (database const & db, OtherKeyType const & key, KeyEqual equal) const
         -> std::pair<index_pointer const, std::size_t> {
         // Linear search. TODO: perhaps we should sort the nodes and use a binary
@@ -558,8 +558,8 @@ namespace pstore {
         /// \param other A existing branch whose contents are copied into the newly
         ///   allocated instance.
         /// \returns A new instance of branch which is owned by *container.
-        template <typename SequenceContainer, typename = typename std::enable_if_t<std::is_same_v<
-                                                typename SequenceContainer::value_type, branch>>>
+        template <typename SequenceContainer>
+          requires std::is_same_v<typename SequenceContainer::value_type, branch>
         [[nodiscard]] static branch * allocate (SequenceContainer * const container,
                                                 branch const & other) {
           return &container->emplace_back (other);
@@ -573,8 +573,8 @@ namespace pstore {
         /// \param leaf The child of the newly allocated branch.
         /// \param hash The hash associated with the child node.
         /// \returns A new instance of branch which is owned by *container.
-        template <typename SequenceContainer, typename = typename std::enable_if_t<std::is_same_v<
-                                                typename SequenceContainer::value_type, branch>>>
+        template <typename SequenceContainer>
+          requires std::is_same_v<typename SequenceContainer::value_type, branch>
         [[nodiscard]] static branch * allocate (SequenceContainer * container,
                                                 index_pointer const & leaf, hash_type const hash) {
           return &container->emplace_back (leaf, hash);
@@ -590,8 +590,8 @@ namespace pstore {
         /// \param existing_hash  The hash associated with the \p existing_leaf node.
         /// \param new_hash  The hash associated with the \p new_leaf node.
         /// \returns A new instance of branch which is owned by *container.
-        template <typename SequenceContainer, typename = typename std::enable_if_t<std::is_same_v<
-                                                typename SequenceContainer::value_type, branch>>>
+        template <typename SequenceContainer>
+          requires std::is_same_v<typename SequenceContainer::value_type, branch>
         [[nodiscard]] static branch *
         allocate (SequenceContainer * container, index_pointer const & existing_leaf,
                   index_pointer const & new_leaf, hash_type const existing_hash,
@@ -645,8 +645,8 @@ namespace pstore {
         /// \param b  A read-only instance of a branch. If the \p node
         ///   parameter is in-store then a copy of this value is placed on the heap.
         /// \result  See above.
-        template <typename SequenceContainer, typename = typename std::enable_if_t<std::is_same_v<
-                                                typename SequenceContainer::value_type, branch>>>
+        template <typename SequenceContainer>
+          requires std::is_same_v<typename SequenceContainer::value_type, branch>
         static branch * make_writable (SequenceContainer * const container,
                                        index_pointer const node, branch const & b) {
           if (node.is_heap ()) {

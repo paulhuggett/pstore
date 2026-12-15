@@ -131,9 +131,9 @@ namespace pstore {
 
       /// Constructs a sparse array whose available indices are defined by the iterator range
       /// from [first,last) and whose corresponding values are default constructed.
-      template <typename IndexIterator,
-                typename = typename std::enable_if_t<is_section_kind_iterator<IndexIterator> ()>>
-      constexpr section_sparray (IndexIterator first, IndexIterator last);
+      template <typename IndexIterator>
+      constexpr section_sparray (IndexIterator first, IndexIterator last)
+        requires (is_section_kind_iterator<IndexIterator> ());
 
       /// \name Element access
       ///@{
@@ -220,8 +220,9 @@ namespace pstore {
     // (ctor)
     // ~~~~~~
     template <typename T>
-    template <typename IndexIterator, typename>
+    template <typename IndexIterator>
     constexpr section_sparray<T>::section_sparray (IndexIterator first, IndexIterator last)
+      requires (is_section_kind_iterator<IndexIterator> ())
             : sa_{details::cast_iterator<index_type, IndexIterator>{first},
                   details::cast_iterator<index_type, IndexIterator>{last}} {
 

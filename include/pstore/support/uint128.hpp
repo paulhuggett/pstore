@@ -20,6 +20,7 @@
 #define PSTORE_SUPPORT_UINT128_HPP
 
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -38,7 +39,7 @@ namespace pstore {
 
     /// A function object which can extract the high 64-bits from an integer type. If the
     /// compiler doesn't support __uint128_t then this value is always 0.
-    template <typename T, typename Enable = void>
+    template <typename T>
     class high {
     public:
       constexpr std::uint64_t operator() (T const t) const noexcept {
@@ -52,7 +53,8 @@ namespace pstore {
     /// the __uint128_t type. Note that we can't use PSTORE_HAVE_UINT128_T to determine this
     /// because we enable this flag to be disabled for testing.
     template <typename T>
-    class high<T, std::enable_if_t<(sizeof (T) > sizeof (std::uint64_t))>> {
+      requires (sizeof (T) > sizeof (std::uint64_t))
+    class high<T> {
     public:
       constexpr std::uint64_t operator() (T v) const noexcept {
         return (v >> 64U) & ((T{1} << 64) - 1U);
@@ -72,8 +74,7 @@ namespace pstore {
             : v_{__uint128_t{high} << 64U | __uint128_t{low}} {}
 
     /// Construct from an unsigned integer that's 128-bits wide or fewer.
-    template <typename IntType,
-              typename = std::enable_if_t<std::is_unsigned_v<IntType>>>
+    template <std::unsigned_integral IntType>
     constexpr uint128 (IntType v) noexcept // NOLINT(hicpp-explicit-conversions)
             : v_{v} {}
 
@@ -87,7 +88,7 @@ namespace pstore {
             , high_{high} {}
 
     /// Construct from an unsigned integer that's 64-bits wide or fewer.
-    template <typename IntType, typename = std::enable_if_t<std::is_unsigned_v<IntType>>>
+    template <std::unsigned_integral IntType>
     constexpr uint128 (IntType const v) noexcept
             : low_{v} {}
 

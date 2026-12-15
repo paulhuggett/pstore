@@ -37,7 +37,8 @@ namespace {
     // also applies to standard layout types) is to write an explicit specialization of
     // pstore::serialize::serializer<Ty>.
 
-    template <typename Archive, typename = std::enable_if_t<!std::is_same_v<Archive, foo>>>
+    template <typename Archive>
+      requires (!std::is_same_v<Archive, foo>)
     explicit foo (Archive & archive)
             : a_ (pstore::serialize::read<int> (archive)) {}
 

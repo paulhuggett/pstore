@@ -41,7 +41,8 @@ namespace pstore::serialize::archive {
       /// Writes an instance of a standard-layout type T to the database.
       /// \param value  The value to be written to the output container.
       /// \returns The pstore address at which the value was written.
-      template <typename Ty, typename = std::enable_if_t<std::is_standard_layout_v<Ty>>>
+      template <typename Ty>
+        requires std::is_standard_layout_v<Ty>
       auto put (Ty const & value) -> result_type {
         std::shared_ptr<Ty> ptr;
         auto addr = typed_address<Ty>::null ();
@@ -50,8 +51,8 @@ namespace pstore::serialize::archive {
         return addr.to_address ();
       }
 
-      template <typename ElementType, std::ptrdiff_t Extent,
-                typename = std::enable_if_t<std::is_standard_layout_v<ElementType>>>
+      template <typename ElementType, std::ptrdiff_t Extent>
+        requires std::is_standard_layout_v<ElementType>
       auto putn (gsl::span<ElementType, Extent> sp) -> result_type {
         std::shared_ptr<ElementType> ptr;
         auto addr = typed_address<ElementType>::null ();
@@ -115,14 +116,15 @@ namespace pstore::serialize::archive {
     /// placed.
     ///
     /// \tparam Ty  A standard-layout type.
-    template <typename Ty, typename = std::enable_if_t<std::is_standard_layout_v<Ty>>>
+    template <typename Ty>
+      requires std::is_standard_layout_v<Ty>
     void get (Ty & v);
 
     /// Reads a span of a trivial type from the current store address.
     ///
     /// \param span  A span of uninitialized memory into which the data will be placed.
-    template <typename ElementType, std::ptrdiff_t Extent,
-              typename = std::enable_if_t<std::is_standard_layout_v<ElementType>>>
+    template <typename ElementType, std::ptrdiff_t Extent>
+      requires std::is_standard_layout_v<ElementType>
     void getn (gsl::span<ElementType, Extent> span);
 
   private:
@@ -132,7 +134,8 @@ namespace pstore::serialize::archive {
 
   // get
   // ~~~
-  template <typename Ty, typename>
+  template <typename Ty>
+    requires std::is_standard_layout_v<Ty>
   void database_reader::get (Ty & v) {
     auto const extra_for_alignment = calc_alignment (addr_.absolute (), alignof (Ty));
     PSTORE_ASSERT (extra_for_alignment < sizeof (Ty));
@@ -146,7 +149,8 @@ namespace pstore::serialize::archive {
 
   // getn
   // ~~~~
-  template <typename ElementType, std::ptrdiff_t Extent, typename>
+  template <typename ElementType, std::ptrdiff_t Extent>
+    requires std::is_standard_layout_v<ElementType>
   void database_reader::getn (gsl::span<ElementType, Extent> span) {
     // Adjust addr_ so that it is correctly aligned for element_type.
     auto const extra_for_alignment = calc_alignment (addr_.absolute (), alignof (ElementType));

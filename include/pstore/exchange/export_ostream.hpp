@@ -16,6 +16,7 @@
 #ifndef PSTORE_EXCHANGE_EXPORT_OSTREAM_HPP
 #define PSTORE_EXCHANGE_EXPORT_OSTREAM_HPP
 
+#include <concepts>
 #include <cstdio>
 
 #include "pstore/core/indirect_string.hpp"
@@ -25,18 +26,15 @@ namespace pstore::exchange::export_ns {
 
   namespace details {
 
-    template <typename T>
-    using enable_if_unsigned = typename std::enable_if_t<std::is_unsigned_v<T>>;
-
     /// Returns the number of characters (in base 10) that a value of type Unsigned
     /// will occupy.
-    template <typename Unsigned, typename = enable_if_unsigned<Unsigned>>
+    template <std::unsigned_integral Unsigned>
     constexpr unsigned
     base10digits (Unsigned value = std::numeric_limits<Unsigned>::max ()) noexcept {
       return value < 10U ? 1U : 1U + base10digits<Unsigned> (value / Unsigned{10});
     }
 
-    template <typename Unsigned, typename = enable_if_unsigned<Unsigned>>
+    template <std::unsigned_integral Unsigned>
     using base10storage = std::array<char, base10digits<Unsigned> ()>;
 
     /// Converts an unsigned numeric value to an array of characters.
@@ -44,7 +42,7 @@ namespace pstore::exchange::export_ns {
     /// \param v  The unsigned number value to be converted.
     /// \param out  A character buffer to which the output is written.
     /// \result  A pair denoting the range of valid characters in the \p out buffer.
-    template <typename Unsigned, typename = enable_if_unsigned<Unsigned>>
+    template <std::unsigned_integral Unsigned>
     std::pair<char const *, char const *>
     to_characters (Unsigned v, gsl::not_null<base10storage<Unsigned> *> const out) noexcept {
       char * const end = out->data () + out->size ();
@@ -93,7 +91,7 @@ namespace pstore::exchange::export_ns {
     ostream_base & write (char const * s, std::streamsize length);
 
     /// Writes an unsigned numeric value to the output.
-    template <typename Unsigned, typename = std::enable_if_t<std::is_unsigned_v<Unsigned>>>
+    template <std::unsigned_integral Unsigned>
     ostream_base & write (Unsigned const v) {
       details::base10storage<Unsigned> str{{}};
       auto res = details::to_characters (v, &str);
@@ -101,8 +99,8 @@ namespace pstore::exchange::export_ns {
     }
 
     /// Writes an signed numeric value to the output.
-    template <typename Signed, typename Unused = void,
-              typename = std::enable_if_t<!std::is_unsigned_v<Signed>>>
+    template <typename Signed>
+      requires (!std::is_unsigned_v<Signed>)
     ostream_base & write (Signed const v) {
       using unsigned_type = std::make_unsigned_t<Signed>;
       if (v < 0) {
@@ -166,7 +164,8 @@ namespace pstore::exchange::export_ns {
     return *this;
   }
 
-  template <typename T, typename = std::enable_if_t<std::numeric_limits<T>::is_integer>>
+  template <typename T>
+    requires (std::numeric_limits<T>::is_integer)
   inline ostream_base & operator<< (ostream_base & os, T const v) {
     return os.write (v);
   }

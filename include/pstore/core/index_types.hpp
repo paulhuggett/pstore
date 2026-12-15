@@ -47,8 +47,8 @@ namespace pstore {
       ///
       /// \param archive  The archive to which the span will be written.
       /// \param span     The span which is to be written.
-      template <typename Archive, typename ElementType, std::ptrdiff_t Extent,
-                typename = std::enable_if_t<std::is_same_v<ElementType, uint128>>>
+      template <typename Archive, typename ElementType, std::ptrdiff_t Extent>
+        requires std::is_same_v<ElementType, uint128>
       static auto writen (Archive & archive, gsl::span<ElementType, Extent> const span)
         -> archive_result_type<Archive> {
         return archive.putn (span);
@@ -69,8 +69,8 @@ namespace pstore {
       ///
       /// \param archive  The archive from which the value will be read.
       /// \param span     A span pointing to uninitialized memory
-      template <typename Archive, typename ElementType, std::ptrdiff_t Extent,
-                typename = std::enable_if_t<std::is_same_v<ElementType, uint128>>>
+      template <typename Archive, typename ElementType, std::ptrdiff_t Extent>
+        requires std::is_same_v<ElementType, uint128>
       static void readn (Archive & archive, gsl::span<ElementType, Extent> const span) {
         details::getn_helper::getn (archive, span);
       }

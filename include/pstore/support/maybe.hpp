@@ -35,7 +35,8 @@
 
 namespace pstore {
 
-  template <typename T, typename = std::enable_if_t<!std::is_reference_v<T>>>
+  template <typename T>
+    requires (!std::is_reference_v<T>)
   class maybe {
   public:
     using value_type = T;
@@ -51,9 +52,9 @@ namespace pstore {
 
     /// Constructs an optional object that contains a value, initialized with the expression
     /// std::forward<U>(value).
-    template <typename U,
-              typename = std::enable_if_t<std::is_constructible_v<T, U &&> &&
-                                          !std::is_same_v<std::remove_cvref_t<U>, maybe<T>>>>
+    template <typename U>
+      requires (std::is_constructible_v<T, U &&> &&
+                !std::is_same_v<std::remove_cvref_t<U>, maybe<T>>)
     explicit maybe (U && value) noexcept (std::is_nothrow_move_constructible_v<T> &&
                                           std::is_nothrow_copy_constructible_v<T> &&
                                           !std::is_convertible_v<U &&, T>)
@@ -127,9 +128,9 @@ namespace pstore {
     }
 
 
-    template <typename U,
-              typename = std::enable_if_t<std::is_constructible_v<T, U &&> &&
-                                          !std::is_same_v<std::remove_cvref_t<U>, maybe<T>>>>
+    template <typename U>
+      requires (std::is_constructible_v<T, U &&> &&
+                !std::is_same_v<std::remove_cvref_t<U>, maybe<T>>)
     maybe & operator= (U && other) noexcept (std::is_nothrow_copy_assignable_v<T> &&
                                              std::is_nothrow_copy_constructible_v<T> &&
                                              std::is_nothrow_move_assignable_v<T> &&

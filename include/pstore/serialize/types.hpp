@@ -266,7 +266,8 @@ namespace pstore::serialize {
 
   /// \brief A serializer for trivial types
   template <typename Ty>
-  struct serializer<Ty, typename std::enable_if_t<std::is_trivial_v<Ty>>> {
+    requires std::is_trivial_v<Ty>
+  struct serializer<Ty> {
     /// \brief Writes an individual object to an archive.
     ///
     /// \param archive  The archive to which the span will be written.
@@ -280,8 +281,8 @@ namespace pstore::serialize {
     ///
     /// \param archive  The archive to which the span will be written.
     /// \param span     The span which is to be written.
-    template <typename Archive, typename ElementType, std::ptrdiff_t Extent,
-              typename = std::enable_if_t<std::is_same_v<ElementType, Ty>>>
+    template <typename Archive, typename ElementType, std::ptrdiff_t Extent>
+      requires std::is_same_v<ElementType, Ty>
     static auto writen (Archive & archive, gsl::span<ElementType, Extent> span)
       -> archive_result_type<Archive> {
       return archive.putn (span);
@@ -302,8 +303,8 @@ namespace pstore::serialize {
     ///
     /// \param archive  The archive from which the value will be read.
     /// \param span     A span pointing to uninitialized memory
-    template <typename Archive, typename ElementType, std::ptrdiff_t Extent,
-              typename = std::enable_if_t<std::is_same_v<ElementType, Ty>>>
+    template <typename Archive, typename ElementType, std::ptrdiff_t Extent>
+      requires std::is_same_v<ElementType, Ty>
     static void readn (Archive & archive, gsl::span<ElementType, Extent> span) {
       details::getn_helper::getn (archive, span);
     }

@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cerrno>
+#include <concepts>
 #include <cstdlib>
 #include <optional>
 
@@ -32,14 +33,15 @@ namespace pstore::command_line {
   //* | '_ \/ _` | '_(_-</ -_) '_| *
   //* | .__/\__,_|_| /__/\___|_|   *
   //* |_|                          *
-  template <typename T, typename = void>
+  template <typename T>
   class parser {
   public:
     std::optional<T> operator() (std::string const & v) const;
   };
 
   template <typename T>
-  class parser<T, typename std::enable_if_t<std::is_enum_v<T>>> {
+    requires std::is_enum_v<T>
+  class parser<T> {
   public:
     struct value_type {
       value_type (std::string_view n, T v, std::string_view d)
@@ -72,8 +74,8 @@ namespace pstore::command_line {
     small_vector<value_type, 4> literals_;
   };
 
-  template <typename T>
-  class parser<T, typename std::enable_if_t<std::is_integral_v<T>>> {
+  template <std::integral T>
+  class parser<T> {
   public:
     std::optional<T> operator() (std::string_view v) const {
       auto const * const first = v.data ();

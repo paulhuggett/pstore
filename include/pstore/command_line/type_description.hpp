@@ -21,7 +21,7 @@
 
 namespace pstore::command_line {
 
-  template <typename T, typename = void>
+  template <typename T>
   struct type_description {};
   template <>
   struct type_description<std::string> {
@@ -56,7 +56,8 @@ namespace pstore::command_line {
     static inline auto value = "uint";
   };
   template <typename T>
-  struct type_description<T, std::enable_if_t<std::is_enum_v<T>>> {
+    requires std::is_enum_v<T>
+  struct type_description<T> {
     static inline auto value = "enum";
   };
 
