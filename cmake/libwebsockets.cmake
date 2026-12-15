@@ -29,7 +29,6 @@ foreach (
   feature
   CONMON
   JPEG
-  LEJP
   LHP
   MINIMAL_EXAMPLES
   SECURE_STREAMS
@@ -41,7 +40,17 @@ foreach (
 )
   set (LWS_WITH_${feature} No CACHE BOOL "Disabled by pstore")
 endforeach ()
-set (LWS_WITHOUT_CLIENT Yes CACHE BOOL "Don't build the client part of the library")
+# The library's SChannel code doesn't compile without the client which, in turn,
+# needs the library's JSON parser (LEJP).
+if (WIN32)
+  set (lws_client Yes)
+  set (lws_without_client No)
+else ()
+  set (lws_client No)
+  set (lws_without_client Yes)
+endif ()
+set (LWS_WITHOUT_CLIENT ${lws_without_client} CACHE BOOL "Don't build the client part of the library")
+set (LWS_WITH_LEJP ${lws_client} CACHE BOOL "Build the library's JSON parser")
 set (LWS_WITHOUT_TESTAPPS Yes CACHE BOOL "Don't build the libwebsocket-test-apps")
 set (DISABLE_WERROR Yes CACHE BOOL "Avoid treating compiler warnings as fatal errors")
 
