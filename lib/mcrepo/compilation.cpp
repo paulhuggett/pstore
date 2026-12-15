@@ -67,16 +67,16 @@ definition::definition (pstore::index::digest const d, pstore::extent<fragment> 
         , fext{x}
         , name{n} {
 
-  PSTORE_STATIC_ASSERT (std::is_standard_layout<definition>::value);
-  PSTORE_STATIC_ASSERT (alignof (definition) == 16);
-  PSTORE_STATIC_ASSERT (sizeof (definition) == 48);
-  PSTORE_STATIC_ASSERT (offsetof (definition, digest) == 0);
-  PSTORE_STATIC_ASSERT (offsetof (definition, fext) == 16);
-  PSTORE_STATIC_ASSERT (offsetof (definition, name) == 32);
-  PSTORE_STATIC_ASSERT (offsetof (definition, bf) == 40);
-  PSTORE_STATIC_ASSERT (offsetof (definition, padding1) == 41);
-  PSTORE_STATIC_ASSERT (offsetof (definition, padding2) == 42);
-  PSTORE_STATIC_ASSERT (offsetof (definition, padding3) == 44);
+  static_assert (std::is_standard_layout<definition>::value);
+  static_assert (alignof (definition) == 16);
+  static_assert (sizeof (definition) == 48);
+  static_assert (offsetof (definition, digest) == 0);
+  static_assert (offsetof (definition, fext) == 16);
+  static_assert (offsetof (definition, name) == 32);
+  static_assert (offsetof (definition, bf) == 40);
+  static_assert (offsetof (definition, padding1) == 41);
+  static_assert (offsetof (definition, padding2) == 42);
+  static_assert (offsetof (definition, padding3) == 44);
 
 #define X(a) repo::linkage::a,
   assert_enum_field_width<enum linkage, decltype (linkage_)> ({PSTORE_REPO_LINKAGES});

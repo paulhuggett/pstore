@@ -307,7 +307,7 @@ namespace pstore::http {
           return p.get_error ();
         }
 
-        if (!details::starts_with (request.uri (), dynamic_path)) {
+        if (!request.uri ().starts_with (dynamic_path)) {
           return serve_static_content (net::network_sender, std::ref (io2), request.uri (),
                                        file_system)
             .get_error ();

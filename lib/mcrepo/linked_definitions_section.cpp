@@ -111,7 +111,7 @@ namespace pstore {
     //*           |_|                              *
     linked_definitions_dispatcher::~linked_definitions_dispatcher () noexcept = default;
 
-    PSTORE_NO_RETURN void linked_definitions_dispatcher::error () const {
+    [[noreturn]] void linked_definitions_dispatcher::error () const {
       pstore::raise_error_code (make_error_code (error_code::bad_fragment_type));
     }
 

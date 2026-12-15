@@ -19,6 +19,9 @@
 #ifndef PSTORE_HTTP_ENDIAN_HPP
 #define PSTORE_HTTP_ENDIAN_HPP
 
+#include <bit>
+#include <cstdint>
+
 #include "pstore/config/config.hpp"
 
 #ifdef _WIN32
@@ -49,17 +52,17 @@ namespace pstore::http {
   }
   template <>
   inline std::uint64_t network_to_host<std::uint64_t> (std::uint64_t const x) noexcept {
-#ifdef PSTORE_IS_BIG_ENDIAN
-    return x;
+    if constexpr (std::endian::native == std::endian::big) {
+      return x;
+    } else {
+#ifdef PSTORE_HAVE_BYTESWAP_H
+      return bswap_64 (x);
+#elif defined(PSTORE_HAVE_SYS_ENDIAN_H)
+      return bswap64 (x);
 #else
-#  ifdef PSTORE_HAVE_BYTESWAP_H
-    return bswap_64 (x);
-#  elif defined(PSTORE_HAVE_SYS_ENDIAN_H)
-    return bswap64 (x);
-#  else
-    return ntohll (x); // NOLINT
-#  endif // PSTORE_HAVE_BYTESWAP_H
-#endif   // PSTORE_IS_BIG_ENDIAN
+      return ntohll (x); // NOLINT
+#endif // PSTORE_HAVE_BYTESWAP_H
+    }
   }
 
 
@@ -75,17 +78,17 @@ namespace pstore::http {
   }
   template <>
   inline std::uint64_t host_to_network<std::uint64_t> (std::uint64_t const x) noexcept {
-#ifdef PSTORE_IS_BIG_ENDIAN
-    return x;
+    if constexpr (std::endian::native == std::endian::big) {
+      return x;
+    } else {
+#ifdef PSTORE_HAVE_BYTESWAP_H
+      return bswap_64 (x);
+#elif defined(PSTORE_HAVE_SYS_ENDIAN_H)
+      return bswap64 (x);
 #else
-#  ifdef PSTORE_HAVE_BYTESWAP_H
-    return bswap_64 (x);
-#  elif defined(PSTORE_HAVE_SYS_ENDIAN_H)
-    return bswap64 (x);
-#  else
-    return ntohll (x); // NOLINT
-#  endif // PSTORE_HAVE_BYTESWAP_H
-#endif   // PSTORE_IS_BIG_ENDIAN
+      return ntohll (x); // NOLINT
+#endif // PSTORE_HAVE_BYTESWAP_H
+    }
   }
 
 } // end namespace pstore::http

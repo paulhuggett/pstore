@@ -18,6 +18,7 @@
 #define PSTORE_SUPPORT_PORTAB_HPP
 
 #include <type_traits>
+#include <version>
 
 #ifdef _WIN32
 #  define WIN32_LEAN_AND_MEAN
@@ -25,23 +26,6 @@
 #endif // _WIN32
 
 #include "pstore/config/config.hpp"
-
-#if __cplusplus >= 202002L
-#  define PSTORE_CXX20 (1)
-#elif defined(_MSVC_LANG) && _MSVC_LANG >= 202002L
-// MSVC does not set the value of __cplusplus correctly unless the
-// /Zc:__cplusplus is supplied. We have to detect C++20 using its
-// compiler-specific macros instead.
-#  define PSTORE_CXX20 (1)
-#else
-#  define PSTORE_CXX20 (0)
-#endif
-
-#ifdef __has_include
-#  if __has_include(<version>)
-#    include <version>
-#  endif
-#endif
 
 #ifdef PSTORE_EXCEPTIONS
 #  define PSTORE_TRY try
@@ -80,29 +64,6 @@ namespace pstore {
 #ifndef __has_builtin
 #  define __has_builtin(x) 0
 #endif
-#ifndef __has_cpp_attribute
-#  define __has_cpp_attribute(x) 0
-#endif
-
-#if PSTORE_CXX20 && defined(__cpp_lib_bit_cast)
-#  define PSTORE_CPP_LIB_BIT_CAST (1)
-#else
-#  define PSTORE_CPP_LIB_BIT_CAST (0)
-#endif
-
-#if defined(__cpp_concepts) && defined(__cpp_lib_concepts)
-#  define PSTORE_HAVE_CONCEPTS (1)
-#else
-#  define PSTORE_HAVE_CONCEPTS (0)
-#endif
-
-#if PSTORE_HAVE_CONCEPTS
-// This macro can't be written using a constexpr template function.
-// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#  define PSTORE_CXX20REQUIRES(x) requires x
-#else
-#  define PSTORE_CXX20REQUIRES(x)
-#endif // PSTORE_HAVE_CONCEPTS
 
 /// A function-like feature checking macro that is a wrapper around
 /// `__has_attribute`, which is defined by GCC 5+ and Clang and evaluates to a
@@ -125,18 +86,6 @@ namespace pstore {
 #endif
 
 
-// Specifies that the function does not return.
-#if __has_cpp_attribute(noreturn)
-#  define PSTORE_NO_RETURN [[noreturn]]
-#elif PSTORE_HAVE_ATTRIBUTE_NORETURN
-#  define PSTORE_NO_RETURN __attribute__ ((noreturn))
-#elif defined(_MSC_VER)
-#  define PSTORE_NO_RETURN __declspec (noreturn)
-#else
-#  define PSTORE_NO_RETURN
-#endif
-
-
 #ifdef _WIN32
 #  ifdef min
 #    undef min
@@ -148,44 +97,6 @@ namespace pstore {
 #    define NOMINMAX
 #  endif
 #endif
-
-#ifndef PSTORE_STATIC_ASSERT
-/// A single-argument version of static_assert. Remove once we can run the compiler in C++14
-/// mode.
-#  define PSTORE_STATIC_ASSERT(x) static_assert (x, #x)
-#endif
-
-#ifndef __has_feature        // Optional of course.
-#  define __has_feature(x) 0 // Compatibility with non-clang compilers.
-#endif
-#ifndef __has_extension
-#  define __has_extension __has_feature // Compatibility with pre-3.0 compilers.
-#endif
-
-#ifndef __has_warning
-#  define __has_warning(x) 0 // Compatibility with non-clang compilers.
-#endif
-
-/// PSTORE_FALLTHROUGH - Mark fallthrough cases in switch statements.
-#if __cplusplus > 201402L && __has_cpp_attribute(fallthrough)
-#  define PSTORE_FALLTHROUGH [[fallthrough]]
-#elif __has_cpp_attribute(gnu::fallthrough)
-#  define PSTORE_FALLTHROUGH [[gnu::fallthrough]]
-#elif defined(_MSC_VER)
-// MSVC's __fallthrough annotations are checked by /analyze (Code Analysis):
-// https://msdn.microsoft.com/en-us/library/ms235402%28VS.80%29.aspx
-#  include <sal.h>
-#  define PSTORE_FALLTHROUGH __fallthrough
-#elif !__cplusplus
-// Workaround for llvm.org/PR23435, since clang 3.6 and below emit a spurious
-// error when __has_cpp_attribute is given a scoped attribute in C mode.
-#  define PSTORE_FALLTHROUGH
-#elif __clang__ && __has_feature(cxx_attributes) && __has_warning("-Wimplicit-fallthrough")
-#  define PSTORE_FALLTHROUGH [[clang::fallthrough]]
-#else
-#  define PSTORE_FALLTHROUGH
-#endif
-
 
 /// PSTORE_REQUIRES_LOCK_HELD - Declares that the caller of a function must hold the lock \p x
 /// when the function is called. Precede both the declaration and the definition with it.
@@ -217,12 +128,5 @@ namespace pstore {
 #ifdef _WIN32
 using ssize_t = SSIZE_T;
 #endif
-
-namespace pstore {
-
-  template <typename T>
-  using remove_cvref_t = std::remove_cv_t<std::remove_reference_t<T>>;
-
-} // end namespace pstore
 
 #endif // PSTORE_SUPPORT_PORTAB_HPP

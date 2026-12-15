@@ -675,14 +675,14 @@ namespace {
   // setenv
   // ~~~~~~
   void EnvironmentSaveFixture::setenv (std::wstring const & key, std::wstring const & value) {
-    PSTORE_ASSERT (env_.find (key) != env_.end ());
+    PSTORE_ASSERT (env_.contains (key));
     ::SetEnvironmentVariableW (key.c_str (), value.c_str ());
   }
 
   // unsetenv
   // ~~~~~~~~
   void EnvironmentSaveFixture::unsetenv (std::wstring const & key) {
-    PSTORE_ASSERT (env_.find (key) != env_.end ());
+    PSTORE_ASSERT (env_.contains (key));
     ::SetEnvironmentVariableW (key.c_str (), nullptr);
   }
 

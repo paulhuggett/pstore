@@ -60,7 +60,7 @@ namespace pstore {
     static auto constexpr full_region_size = UINT64_C (1) << 32U; // 4 Gigabytes
     static auto constexpr min_region_size = UINT64_C (1) << 22U;  // 4 Megabytes
     // Check that full_region_size is a multiple of min_region_size
-    PSTORE_STATIC_ASSERT (full_region_size % min_region_size == 0);
+    static_assert (full_region_size % min_region_size == 0);
 
     using region_container = std::vector<region::memory_mapper_ptr>;
 
@@ -307,10 +307,10 @@ namespace pstore {
   void storage::copy (address const addr, std::size_t size, typename Traits::temp_pointer p,
                       Function copier) const {
 
-    PSTORE_STATIC_ASSERT (std::numeric_limits<std::size_t>::max () <=
-                          std::numeric_limits<std::uint64_t>::max ());
+    static_assert (std::numeric_limits<std::size_t>::max () <=
+                   std::numeric_limits<std::uint64_t>::max ());
     address::segment_type segment = addr.segment ();
-    PSTORE_STATIC_ASSERT (std::numeric_limits<decltype (segment)>::max () <= sat_elements);
+    static_assert (std::numeric_limits<decltype (segment)>::max () <= sat_elements);
     sat_entry const & segment_pointer = (*sat_)[segment];
     PSTORE_ASSERT (segment_pointer.value != nullptr && segment_pointer.region != nullptr &&
                    segment_pointer.is_valid ());

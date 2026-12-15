@@ -73,21 +73,11 @@ namespace pstore::http {
 
   namespace details {
 
-    // TODO: there's a similar function in command_line.cpp
-    // Returns true if the string \p s starts with the given prefix.
-    inline bool starts_with (std::string const & s, std::string const & prefix) {
-      std::string::size_type pos = 0;
-      while (pos < s.length () && pos < prefix.length () && s[pos] == prefix[pos]) {
-        ++pos;
-      }
-      return pos == prefix.length ();
-    }
-
     template <typename T>
     auto clamp_to_signed_max (T v) noexcept -> std::make_signed_t<T> {
       using st = std::make_signed_t<T>;
       constexpr auto maxs = std::numeric_limits<st>::max ();
-      PSTORE_STATIC_ASSERT (maxs >= 0);
+      static_assert (maxs >= 0);
       return static_cast<st> (std::min (static_cast<T> (maxs), v));
     }
 
@@ -115,7 +105,7 @@ namespace pstore::http {
   error_or<IO> serve_dynamic_content (Sender sender, IO io, std::string uri) {
 
     // Remove the common path prefix from the URI.
-    PSTORE_ASSERT (details::starts_with (uri, dynamic_path));
+    PSTORE_ASSERT (uri.starts_with (dynamic_path));
     uri.erase (std::begin (uri), std::begin (uri) + pstore::array_elements (dynamic_path) - 1U);
 
     // Extract the command name and any query argument, if we have them.

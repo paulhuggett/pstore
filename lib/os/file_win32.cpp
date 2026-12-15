@@ -61,16 +61,16 @@ namespace pstore {
 
 namespace {
 
-  PSTORE_NO_RETURN void raise_file_error (std::error_code const & err,
-                                          pstore::gsl::czstring const message,
-                                          std::string const & path) {
+  [[noreturn]] void raise_file_error (std::error_code const & err,
+                                      pstore::gsl::czstring const message,
+                                      std::string const & path) {
     std::ostringstream str;
     str << message << ' ' << pstore::quoted (path);
     pstore::raise_error_code (err, str.str ());
   }
 
-  PSTORE_NO_RETURN void raise_file_error (DWORD const err, pstore::gsl::czstring const message,
-                                          std::string const & path) {
+  [[noreturn]] void raise_file_error (DWORD const err, pstore::gsl::czstring const message,
+                                      std::string const & path) {
     std::ostringstream str;
     str << message << ' ' << pstore::quoted (path);
     raise (pstore::win32_erc{err}, str.str ());

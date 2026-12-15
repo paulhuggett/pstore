@@ -459,9 +459,9 @@ namespace pstore {
 
   template <typename T>
   constexpr extent<T>::extent () noexcept {
-    PSTORE_STATIC_ASSERT (offsetof (extent, addr) == 0);
-    PSTORE_STATIC_ASSERT (offsetof (extent, size) == 8);
-    PSTORE_STATIC_ASSERT (sizeof (extent) == 16);
+    static_assert (offsetof (extent, addr) == 0);
+    static_assert (offsetof (extent, size) == 8);
+    static_assert (sizeof (extent) == 16);
   }
 
   // comparison

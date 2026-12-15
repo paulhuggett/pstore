@@ -109,7 +109,7 @@ std::uint64_t
 fragment::section_offset_is_valid (fragment const & f, pstore::extent<fragment> const & fext,
                                    std::uint64_t const min_offset, std::uint64_t const offset,
                                    std::size_t const size) {
-  PSTORE_STATIC_ASSERT (alignof (fragment) >= alignof (InstanceType));
+  static_assert (alignof (fragment) >= alignof (InstanceType));
   return ((fext.addr.absolute () + offset) % alignof (InstanceType) != 0 ||
           size < sizeof (InstanceType) || offset < min_offset || size > fext.size ||
           offset > fext.size - size ||

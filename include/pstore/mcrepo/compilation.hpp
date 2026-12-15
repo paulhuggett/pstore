@@ -246,9 +246,9 @@ namespace pstore {
 
       definition members_[1];
     };
-    PSTORE_STATIC_ASSERT (std::is_standard_layout<compilation>::value);
-    PSTORE_STATIC_ASSERT (sizeof (compilation) == 32 + sizeof (definition));
-    PSTORE_STATIC_ASSERT (alignof (compilation) == 16);
+    static_assert (std::is_standard_layout<compilation>::value);
+    static_assert (sizeof (compilation) == 32 + sizeof (definition));
+    static_assert (alignof (compilation) == 16);
 
     template <typename Iterator>
     compilation::compilation (typed_address<indirect_string> const triple, size_type const size,
@@ -257,11 +257,11 @@ namespace pstore {
             , size_{size} {
       // Assignment to suppress a warning from clang that the field is not used.
       padding1_ = 0;
-      PSTORE_STATIC_ASSERT (offsetof (compilation, signature_) == 0);
-      PSTORE_STATIC_ASSERT (offsetof (compilation, triple_) == 8);
-      PSTORE_STATIC_ASSERT (offsetof (compilation, size_) == 16);
-      PSTORE_STATIC_ASSERT (offsetof (compilation, padding1_) == 20);
-      PSTORE_STATIC_ASSERT (offsetof (compilation, members_) == 32);
+      static_assert (offsetof (compilation, signature_) == 0);
+      static_assert (offsetof (compilation, triple_) == 8);
+      static_assert (offsetof (compilation, size_) == 16);
+      static_assert (offsetof (compilation, padding1_) == 20);
+      static_assert (offsetof (compilation, members_) == 32);
 
       // This check can safely be an assertion because the method is private and alloc(),
       // the sole caller, performs a full run-time check of the size.

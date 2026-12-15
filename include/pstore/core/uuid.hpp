@@ -134,8 +134,8 @@ namespace pstore {
     }
   };
 
-  PSTORE_STATIC_ASSERT (std::is_standard_layout<uuid>::value);
-  PSTORE_STATIC_ASSERT (sizeof (uuid) == 16);
+  static_assert (std::is_standard_layout<uuid>::value);
+  static_assert (sizeof (uuid) == 16);
 
   std::ostream & operator<< (std::ostream & os, uuid::version_type v);
   std::ostream & operator<< (std::ostream & os, uuid::variant_type v);

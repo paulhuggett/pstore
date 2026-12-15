@@ -63,16 +63,14 @@ namespace {
   constexpr auto uoff_max = pstore::unsigned_cast (std::numeric_limits<off_t>::max ());
 
   template <typename ErrorCode, typename MessageStr, typename PathStr>
-  PSTORE_NO_RETURN void raise_file_error (ErrorCode err, MessageStr const message,
-                                          PathStr const path) {
+  [[noreturn]] void raise_file_error (ErrorCode err, MessageStr const message, PathStr const path) {
     std::ostringstream str;
     str << message << ' ' << pstore::quoted (path);
     pstore::raise_error_code (err, str.str ());
   }
 
   template <typename MessageStr, typename PathStr>
-  PSTORE_NO_RETURN void raise_file_error (int const err, MessageStr const message,
-                                          PathStr const path) {
+  [[noreturn]] void raise_file_error (int const err, MessageStr const message, PathStr const path) {
     std::ostringstream str;
     str << message << ' ' << pstore::quoted (path);
     raise (pstore::errno_erc{err}, str.str ());

@@ -28,6 +28,7 @@
 #include "pstore/adt/chunked_sequence.hpp"
 #include "pstore/core/db_archive.hpp"
 #include "pstore/core/delta_policy.hpp"
+#include "pstore/support/bit_count.hpp"
 
 namespace pstore {
   class transaction_base;
@@ -41,19 +42,7 @@ namespace pstore {
       /// branch can carry.
       constexpr auto const hash_size = sizeof (hash_type) * 8;
 
-      /// A function to compute the number of set bits in a value. An alternative to the
-      /// bit_count::pop_count() function that is normally used because some versions of that
-      /// implementation may not be constexpr.
-      ///
-      /// \tparam T An unsigned integer type.
-      /// \param x A value whose population count is to be returned.
-      /// \return The population count of \p x.
-      template <typename T, typename = typename std::enable_if_t<std::is_unsigned_v<T>>>
-      constexpr unsigned cx_pop_count (T const x) noexcept {
-        return x == 0U ? 0U : (x & 1U) + cx_pop_count (x >> 1U);
-      }
-
-      constexpr unsigned hash_index_bits = cx_pop_count (hash_size - 1);
+      constexpr unsigned hash_index_bits = bit_count::pop_count (hash_size - 1);
       constexpr unsigned max_hash_bits = (hash_size + 7) / hash_index_bits * hash_index_bits;
       constexpr unsigned hash_index_mask = (1U << hash_index_bits) - 1U;
       constexpr unsigned max_branch_depth = max_hash_bits / hash_index_bits;
@@ -101,10 +90,10 @@ namespace pstore {
       address root;
     };
 
-    PSTORE_STATIC_ASSERT (sizeof (header_block) == 24);
-    PSTORE_STATIC_ASSERT (offsetof (header_block, signature) == 0);
-    PSTORE_STATIC_ASSERT (offsetof (header_block, size) == 8);
-    PSTORE_STATIC_ASSERT (offsetof (header_block, root) == 16);
+    static_assert (sizeof (header_block) == 24);
+    static_assert (offsetof (header_block, signature) == 0);
+    static_assert (offsetof (header_block, size) == 8);
+    static_assert (offsetof (header_block, root) == 16);
 
     namespace details {
 
@@ -132,17 +121,13 @@ namespace pstore {
       /// node) is carried externally.
       union index_pointer {
         constexpr index_pointer () noexcept {
-          // A belt-and-braces runtime check for cases where pop_count() can't be
-          // constexpr.
-          PSTORE_ASSERT (hash_index_bits == bit_count::pop_count (hash_size - 1));
-
-          PSTORE_STATIC_ASSERT (sizeof (index_pointer) == 8);
-          PSTORE_STATIC_ASSERT (alignof (index_pointer) == 8);
-          PSTORE_STATIC_ASSERT (offsetof (index_pointer, addr_) == 0);
-          PSTORE_STATIC_ASSERT (sizeof (branch_) == sizeof (addr_));
-          PSTORE_STATIC_ASSERT (offsetof (index_pointer, branch_) == 0);
-          PSTORE_STATIC_ASSERT (sizeof (linear_) == sizeof (addr_));
-          PSTORE_STATIC_ASSERT (offsetof (index_pointer, linear_) == 0);
+          static_assert (sizeof (index_pointer) == 8);
+          static_assert (alignof (index_pointer) == 8);
+          static_assert (offsetof (index_pointer, addr_) == 0);
+          static_assert (sizeof (branch_) == sizeof (addr_));
+          static_assert (offsetof (index_pointer, branch_) == 0);
+          static_assert (sizeof (linear_) == sizeof (addr_));
+          static_assert (offsetof (index_pointer, linear_) == 0);
         }
         constexpr explicit index_pointer (address const a) noexcept
                 : addr_{a} {}
@@ -241,7 +226,7 @@ namespace pstore {
         [[nodiscard]] typed_address<T> untag_address () const noexcept {
           auto const a = to_address ().absolute ();
           // If branch_bit is set, shift it into the delta_bit position to form the mask.
-          PSTORE_STATIC_ASSERT (delta_bit == branch_bit << 2U);
+          static_assert (delta_bit == branch_bit << 2U);
           auto const mask = static_cast<std::uint64_t> (branch_bit) | ((a & branch_bit) << 2U);
           return typed_address<T>::make (a & ~mask);
         }

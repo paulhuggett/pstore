@@ -96,7 +96,6 @@ namespace pstore::command_line {
 
   namespace details {
 
-    bool starts_with (std::string const & s, gsl::czstring prefix);
     bool argument_is_positional (std::string const & arg_name);
     bool handler_takes_argument (std::optional<option *> handler);
     bool handler_set_value (std::optional<option *> handler, std::string const & value);
@@ -321,7 +320,7 @@ namespace pstore::command_line {
   std::tuple<std::optional<option *>, bool>
   argument_parser::process_single_dash (std::string arg_name, std::string const & program_name,
                                         ErrorStream & errs) const {
-    PSTORE_ASSERT (details::starts_with (arg_name, "-"));
+    PSTORE_ASSERT (arg_name.starts_with ('-'));
     arg_name.erase (0, 1U); // Remove the leading dash.
 
     std::optional<option *> handler;
@@ -385,7 +384,7 @@ namespace pstore::command_line {
           break;
         }
 
-        if (details::starts_with (arg_name, "--")) {
+        if (arg_name.starts_with ("--")) {
           std::tie (arg_name, value) = details::get_option_and_value (arg_name);
 
           handler = this->find_handler (arg_name);

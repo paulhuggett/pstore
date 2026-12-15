@@ -23,17 +23,6 @@
 
 #include "pstore/support/assert.hpp"
 
-namespace {
-
-  bool starts_with (std::string const & s, char const c) {
-    return !s.empty () && s.front () == c;
-  }
-  bool ends_with (std::string const & s, char const c) {
-    return !s.empty () && s.back () == c;
-  }
-
-} // end anonymous namespace
-
 namespace pstore::path {
 
   namespace posix {
@@ -45,9 +34,9 @@ namespace pstore::path {
     std::string join (std::string const & a, std::initializer_list<std::string> const & p) {
       std::string path = a;
       for (auto const & b : p) {
-        if (starts_with (b, '/')) {
+        if (b.starts_with ('/')) {
           path = b;
-        } else if (path.empty () || ends_with (path, '/')) {
+        } else if (path.empty () || path.ends_with ('/')) {
           path += b;
         } else {
           path += '/';

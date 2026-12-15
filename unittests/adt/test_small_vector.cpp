@@ -21,12 +21,10 @@
 
 #include <exception>
 #include <numeric>
+#include <ranges>
 #include <sstream>
 
 #include "pstore/adt/small_vector.hpp"
-#if __cpp_lib_ranges
-#  include <ranges>
-#endif
 
 using pstore::small_vector;
 using testing::ElementsAre;
@@ -837,7 +835,6 @@ TEST (SmallVector, PopBack) {
   EXPECT_TRUE (b.empty ());
 }
 
-#if __cpp_lib_ranges
 // Verify that we can use small_vector<> with ranges algorithms.
 // NOLINTNEXTLINE
 TEST (SmallVector, RangeReverse) {
@@ -845,7 +842,6 @@ TEST (SmallVector, RangeReverse) {
   std::ranges::reverse (sv);
   EXPECT_THAT (sv, testing::ElementsAre (3, 2, 1));
 }
-#endif
 
 template <typename TypeParam>
 class SmallVectorErase : public testing::Test {};

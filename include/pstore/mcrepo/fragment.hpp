@@ -220,11 +220,11 @@ namespace pstore {
 
         // Verify that the structure layout is the same regardless of the compiler and
         // target platform.
-        PSTORE_STATIC_ASSERT (alignof (fragment) == 16);
-        PSTORE_STATIC_ASSERT (sizeof (fragment) == 32);
-        PSTORE_STATIC_ASSERT (offsetof (fragment, signature_) == 0);
-        PSTORE_STATIC_ASSERT (offsetof (fragment, padding1_) == 8);
-        PSTORE_STATIC_ASSERT (offsetof (fragment, arr_) == 16);
+        static_assert (alignof (fragment) == 16);
+        static_assert (sizeof (fragment) == 32);
+        static_assert (offsetof (fragment, signature_) == 0);
+        static_assert (offsetof (fragment, padding1_) == 8);
+        static_assert (offsetof (fragment, arr_) == 16);
         padding1_ = 0; // assignment to silence an "unused" warning from clang.
       }
 

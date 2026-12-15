@@ -173,9 +173,9 @@ namespace pstore {
     }
   };
 
-  PSTORE_STATIC_ASSERT (sizeof (uint128) == 16);
-  PSTORE_STATIC_ASSERT (alignof (uint128) == 16);
-  PSTORE_STATIC_ASSERT (std::is_standard_layout<uint128>::value);
+  static_assert (sizeof (uint128) == 16);
+  static_assert (alignof (uint128) == 16);
+  static_assert (std::is_standard_layout<uint128>::value);
 
   // operator==
   // ~~~~~~~~~~
