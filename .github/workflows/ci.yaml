@@ -1,6 +1,10 @@
 name: CI Build/Test
-# Triggers the workflow on push or pull request events
-on: [push, pull_request]
+# Pushes are restricted to main so that pushing to a pull request's branch runs
+# the workflow once (for the pull_request event) rather than twice.
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
 permissions:
   contents: read
 
