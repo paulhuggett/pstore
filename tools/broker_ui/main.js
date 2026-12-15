@@ -54,12 +54,13 @@ function createWindow () {
   return mainWindow
 }
 
-// The broker refuses WebSocket connections from web pages that it didn't serve. Our page is loaded from
-// a file so tell the broker that its connections come from the broker's own origin.
-function setBrokerOrigin () {
+// The broker refuses WebSocket connections from web pages that it didn't serve. We're an application
+// rather than a web page, so don't send the "Origin" header which describes our page's file.
+function omitOrigin () {
   const filter = { urls: ['ws://localhost:*/*'] }
   session.defaultSession.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
-    const requestHeaders = { ...details.requestHeaders, Origin: 'http://' + new URL(details.url).host }
+    const requestHeaders = { ...details.requestHeaders }
+    delete requestHeaders.Origin
     callback({ requestHeaders })
   })
 }
@@ -68,7 +69,7 @@ function setBrokerOrigin () {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.on('ready', () => {
-  setBrokerOrigin()
+  omitOrigin()
   createWindow()
 })
 

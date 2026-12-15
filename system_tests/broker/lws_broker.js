@@ -10,11 +10,12 @@
 // Checks the broker's use of the libwebsockets-based HTTP server. The server itself is tested by
 // ../httpd/lws_httpd.js.
 //
-// Usage: node lws_broker.js <binaries-directory> <temporary-path>
+// Usage: node lws_broker.js <binaries-directory>
 'use strict';
 
 const assert = require ('assert');
 const child_process = require ('child_process');
+const fs = require ('fs');
 const net = require ('net');
 const os = require ('os');
 const path = require ('path');
@@ -46,10 +47,12 @@ function accepts_connection (address, port) {
     });
 }
 
-async function main (binaries, temporary) {
+/// \param binaries  The directory containing the executables.
+/// \param temporary  A directory for the test's own use.
+async function run (binaries, temporary) {
     const exe = path.join (binaries, 'pstore-brokerd' + (is_windows ? '.exe' : ''));
     // We must set pipe-path to avoid this broker interacting with another.
-    const pipe_path = is_windows ? '\\\\.\\pipe\\pstore_lws_broker' : temporary + '.pipe';
+    const pipe_path = is_windows ? '\\\\.\\pipe\\pstore_lws_broker' : path.join (temporary, 'pipe');
     const server = await start_server (
         exe, [ '--pipe-path', pipe_path, '--http-port', '0', '--announce-http-port' ],
         /^HTTP listening on port ([0-9]+)\r?\n/m);
@@ -83,7 +86,7 @@ async function main (binaries, temporary) {
         commits.forEach (c => assert.ok (c instanceof ws_client, `WebSocket refused: ${c}`));
         for (let expected = 1; expected <= 3; ++expected) {
             // The store doesn't exist so the garbage collector will exit without doing anything.
-            await poke (binaries, pipe_path, [ 'GC', temporary + '.missing.db' ]);
+            await poke (binaries, pipe_path, [ 'GC', path.join (temporary, 'missing.db') ]);
             for (const c of commits) {
                 const m = await c.next_message ();
                 assert.strictEqual (m.op, opcode.text);
@@ -109,7 +112,16 @@ async function main (binaries, temporary) {
     }
 }
 
-main (process.argv[2], process.argv[3]).then (() => {
+async function main (binaries) {
+    const temporary = fs.mkdtempSync (path.join (os.tmpdir (), 'pstore-'));
+    try {
+        await run (binaries, temporary);
+    } finally {
+        fs.rmSync (temporary, {recursive : true, force : true});
+    }
+}
+
+main (process.argv[2]).then (() => {
     console.log ('PASSED');
     process.exit (0);
 }, error => {
