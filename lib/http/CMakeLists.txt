@@ -20,6 +20,7 @@ set (
   pstore_http_includes
   block_for_input.hpp
   buffered_reader.hpp
+  channel_container.hpp
   endian.hpp
   error.hpp
   error_reporting.hpp

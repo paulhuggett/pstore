@@ -34,6 +34,7 @@
 #include "pstore/brokerface/pubsub.hpp"
 #include "pstore/http/block_for_input.hpp"
 #include "pstore/http/buffered_reader.hpp"
+#include "pstore/http/channel_container.hpp"
 #include "pstore/http/endian.hpp"
 #include "pstore/http/send.hpp"
 #include "pstore/os/descriptor.hpp"
@@ -587,11 +588,6 @@ namespace pstore::http {
     return std::tuple<IO, bool>{std::move (io), false};
   }
 
-
-  using channel_container_entry =
-    std::tuple<gsl::not_null<brokerface::channel<descriptor_condition_variable> *>,
-               gsl::not_null<descriptor_condition_variable *>>;
-  using channel_container = std::unordered_map<std::string, channel_container_entry>;
 
   // ws_server_loop
   // ~~~~~~~~~~~~~~

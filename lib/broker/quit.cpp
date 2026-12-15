@@ -18,6 +18,7 @@
 #include "pstore/broker/quit.hpp"
 
 // Standard includes
+#include <array>
 #include <iostream>
 
 // Platform includes
@@ -33,9 +34,9 @@
 #include "pstore/broker/globals.hpp"
 #include "pstore/broker/internal_commands.hpp"
 #include "pstore/broker/scavenger.hpp"
-#include "pstore/http/quit.hpp"
-#include "pstore/http/server.hpp"
+#include "pstore/os/logging.hpp"
 #include "pstore/os/signal_helpers.hpp"
+#include "pstore/os/thread.hpp"
 
 namespace {
 
@@ -66,8 +67,7 @@ namespace pstore {
     // shutdown
     // ~~~~~~~~
     void shutdown (command_processor * const cp, scavenger * const scav, int const signum,
-                   unsigned const num_read_threads,
-                   not_null<std::optional<pstore::http::server_status> *> const http_status,
+                   unsigned const num_read_threads, std::function<void ()> const & stop_http,
                    not_null<std::atomic<bool> *> const uptime_done) {
 
       // Set the global "done" flag unless we're already shutting down. The latter condition
@@ -93,7 +93,7 @@ namespace pstore {
           push (cp, command_loop_quit_command);
         }
 
-        pstore::http::quit (http_status);
+        stop_http ();
         *uptime_done = true;
 
         log (priority::info, "shutdown requests complete");
@@ -168,8 +168,7 @@ namespace {
   //***************
   void quit_thread (std::weak_ptr<pstore::broker::command_processor> const cp,
                     std::weak_ptr<pstore::broker::scavenger> const scav,
-                    unsigned const num_read_threads,
-                    not_null<std::optional<pstore::http::server_status> *> const http_status,
+                    unsigned const num_read_threads, std::function<void ()> const & stop_http,
                     not_null<std::atomic<bool> *> const uptime_done) {
     try {
       pstore::threads::set_name ("quit");
@@ -193,8 +192,8 @@ namespace {
       }
 
       auto const scav_sptr = scav.lock ();
-      shutdown (cp_sptr.get (), scav_sptr.get (), quit_info.signal (), num_read_threads,
-                http_status, uptime_done);
+      shutdown (cp_sptr.get (), scav_sptr.get (), quit_info.signal (), num_read_threads, stop_http,
+                uptime_done);
     } catch (std::exception const & ex) {
       log (priority::error, "error:", ex.what ());
     } catch (...) {
@@ -227,22 +226,21 @@ namespace pstore::broker {
 
   // create quit thread
   // ~~~~~~~~~~~~~~~~~~
-  std::thread
-  create_quit_thread (std::weak_ptr<command_processor> cp, std::weak_ptr<scavenger> scav,
-                      unsigned num_read_threads,
-                      gsl::not_null<std::optional<pstore::http::server_status> *> http_status,
-                      gsl::not_null<std::atomic<bool> *> uptime_done) {
-    std::thread quit (quit_thread, std::move (cp), std::move (scav), num_read_threads, http_status,
-                      uptime_done);
+  std::thread create_quit_thread (std::weak_ptr<command_processor> cp,
+                                  std::weak_ptr<scavenger> scav, unsigned num_read_threads,
+                                  std::function<void ()> stop_http,
+                                  gsl::not_null<std::atomic<bool> *> uptime_done) {
+    std::thread quit (quit_thread, std::move (cp), std::move (scav), num_read_threads,
+                      std::move (stop_http), uptime_done);
 
     register_signal_handler (SIGINT, signal_handler);
     register_signal_handler (SIGTERM, signal_handler);
 #ifdef _WIN32
-      register_signal_handler (SIGBREAK, signal_handler); // Ctrl-Break sequence
+    register_signal_handler (SIGBREAK, signal_handler); // Ctrl-Break sequence
 #else
-      signal (SIGPIPE, SIG_IGN);
+    signal (SIGPIPE, SIG_IGN);
 #endif
-      return quit;
+    return quit;
   }
 
 } // end namespace pstore::broker

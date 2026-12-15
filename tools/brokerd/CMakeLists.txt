@@ -35,8 +35,23 @@ else ()
 
   set (pstore_http_fs_source "${CMAKE_CURRENT_BINARY_DIR}/fs.cpp")
 
+  # Choose the HTTP server. These variables are also used by the Windows service.
+  if (PSTORE_HTTPD_LWS)
+    set (pstore_broker_http_source http_server_lws.cpp)
+    set (pstore_broker_http_library pstore-http-lws)
+  else ()
+    set (pstore_broker_http_source http_server.cpp)
+    if (old_pstore_exceptions)
+      set (pstore_broker_http_library pstore-http)
+    else ()
+      set (pstore_broker_http_library pstore-http-ex)
+    endif ()
+  endif ()
+
   add_pstore_tool (
     pstore-brokerd
+    http_server.hpp
+    "${pstore_broker_http_source}"
     main.cpp
     run_broker.cpp
     run_broker.hpp
@@ -54,7 +69,9 @@ else ()
   else ()
     target_link_libraries (pstore-brokerd PUBLIC pstore-command-line-ex)
   endif ()
-  target_link_libraries (pstore-brokerd PUBLIC pstore-broker)
+  target_link_libraries (
+    pstore-brokerd PUBLIC pstore-broker "${pstore_broker_http_library}"
+  )
 
   add_clang_tidy_target (pstore-brokerd)
   run_pstore_unit_test (pstore-brokerd pstore-brokerface-unit-tests)

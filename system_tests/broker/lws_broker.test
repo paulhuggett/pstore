@@ -1,0 +1,9 @@
+## Exercises the broker's libwebsockets-based HTTP server.
+
+# %S = the test source directory
+# %binaries = the directories containing the executable binaries
+
+REQUIRES: broker, httpd_lws, nodejs
+RUN: "%nodejs" "%S/lws_broker.js" "%binaries"
+
+#eof lws_broker.test

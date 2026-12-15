@@ -19,14 +19,13 @@
 
 #include "pstore/command_line/command_line.hpp"
 #include "pstore/command_line/tchar.hpp"
+#include "pstore/http_lws/lws_server.hpp"
 #include "pstore/os/logging.hpp"
 #include "pstore/os/signal_cv.hpp"
 #include "pstore/os/signal_helpers.hpp"
 #include "pstore/os/thread.hpp"
 #include "pstore/os/wsa_startup.hpp"
 #include "pstore/romfs/romfs.hpp"
-
-#include "lws_server.hpp"
 
 extern pstore::romfs::romfs fs;
 
@@ -122,7 +121,7 @@ int main (int argc, char * argv[]) {
     args.parse_args (argc, argv,
                      "pstore httpd: A basic HTTP/WS server for testing libwebsockets.\n");
 
-    pstore::httpd::lws_server_options options;
+    pstore::http_lws::lws_server_options options;
     options.port = http_port.get ();
     options.interface_name = interface_name.get () == "any" ? std::string{} : interface_name.get ();
     if (certificate.get ().empty () != private_key.get ().empty ()) {
@@ -130,7 +129,7 @@ int main (int argc, char * argv[]) {
       return EXIT_FAILURE;
     }
     if (!certificate.get ().empty ()) {
-      options.tls = pstore::httpd::tls_identity{certificate.get (), private_key.get ()};
+      options.tls = pstore::http_lws::tls_identity{certificate.get (), private_key.get ()};
     }
 
     static constexpr auto ident = "main";
@@ -142,7 +141,7 @@ int main (int argc, char * argv[]) {
 
     uptime ticker;
     pstore::http::channel_container const channels{{"uptime", ticker.entry ()}};
-    pstore::httpd::lws_server server{fs, channels, options};
+    pstore::http_lws::lws_server server{fs, channels, options};
 
     auto ok = false;
     std::thread server_thread{[&server, &ok] () {
