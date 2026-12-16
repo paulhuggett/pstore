@@ -37,7 +37,11 @@ function createWindow () {
     width: 800,
     height: 600,
     show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js') }
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      // Tells preload.js the broker's address.
+      additionalArguments: [`--pstore-broker=${brokerURL.origin}`]
+    }
   })
   mainWindow.once('ready-to-show', () => {
     darkSide()
@@ -45,7 +49,7 @@ function createWindow () {
   })
 
   // and load the index.html of the app.
-  mainWindow.loadFile('index.html', { query: { broker: brokerURL.origin } })
+  mainWindow.loadFile('index.html')
 
   // Open the DevTools.
   mainWindow.webContents.openDevTools()

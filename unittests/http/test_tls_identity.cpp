@@ -18,6 +18,7 @@
 #include <gmock/gmock.h>
 
 // pstore
+#include "pstore/os/file.hpp"
 #include "pstore/support/random.hpp"
 
 namespace fs = std::filesystem;
@@ -31,13 +32,23 @@ namespace {
   protected:
     TlsIdentity () {
       pstore::random_generator<unsigned> rng;
-      root_ = fs::temp_directory_path () / ("pstore-tls-" + std::to_string (rng.get ()));
+      root_ = fs::path{pstore::file::file_handle::get_temporary_directory ()} /
+              ("pstore-tls-" + std::to_string (rng.get ()));
       // Neither the directory nor its parent exists.
       directory_ = root_ / "parent" / "identity";
     }
+    void SetUp () override {
+      // The temporary directory may be writable by other users. Don't use a directory that someone
+      // else made and don't let them into ours.
+      ASSERT_TRUE (fs::create_directory (root_)) << root_ << " already exists";
+      owns_root_ = true;
+      fs::permissions (root_, fs::perms::owner_all);
+    }
     ~TlsIdentity () override {
-      std::error_code ec;
-      fs::remove_all (root_, ec);
+      if (owns_root_) {
+        std::error_code ec;
+        fs::remove_all (root_, ec);
+      }
     }
 
     static std::string contents (fs::path const & path) {
@@ -53,6 +64,7 @@ namespace {
 
     fs::path root_;
     fs::path directory_;
+    bool owns_root_ = false;
   };
 
 } // end anonymous namespace
@@ -112,7 +124,6 @@ TEST_F (TlsIdentity, ReplacedIfPrivateKeyIsMissing) {
 }
 
 TEST_F (TlsIdentity, ThrowsIfDirectoryCannotBeCreated) {
-  fs::create_directories (root_);
   std::ofstream{root_ / "parent"} << "a file where the directory should be";
   EXPECT_ANY_THROW (this->get ());
 }

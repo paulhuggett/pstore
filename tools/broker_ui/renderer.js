@@ -69,9 +69,7 @@ function messageReceived (msg) {
   }
 }
 
-// The broker's address is supplied by main.js.
-const broker = new URLSearchParams(window.location.search).get('broker')
-newWS(broker, 'uptime', messageReceived)
-newWS(broker, 'commits', messageReceived)
+newWS(bridgeAPI.broker, 'uptime', messageReceived)
+newWS(bridgeAPI.broker, 'commits', messageReceived)
 
 bridgeAPI.ipcRenderer()

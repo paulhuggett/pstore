@@ -151,7 +151,11 @@ def certificate_path(home):
 
 def https_get(host, port, certificate, method="GET", path="/index.html"):
     logging.info('Connecting to broker at %s:%d', host, port)
-    conn = httplib.HTTPSConnection(host, port, context=ssl.create_default_context(cafile=certificate))
+    # Trust only the broker's certificate, and check that it was issued for this host.
+    context = ssl.create_default_context(cafile=certificate)
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    conn = httplib.HTTPSConnection(host, port, context=context)
     conn.connect()
 
     logging.info('Request %s %s from %s:%d', method, path, host, port)
