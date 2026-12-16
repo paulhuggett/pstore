@@ -25,7 +25,8 @@
 #include <tuple>
 
 #include "pstore/command_line/tchar.hpp"
-#include "pstore/os/descriptor.hpp" // for in_port_t
+
+#include "http_server.hpp"
 
 struct switches {
   std::optional<std::string> playback_path;
@@ -33,7 +34,8 @@ struct switches {
   std::optional<std::string> pipe_path;
   unsigned num_read_threads = 2U;
   bool announce_http_port = false;
-  std::optional<in_port_t> http_port;
+  /// Empty if the HTTP server is disabled.
+  std::optional<http_server_options> http;
   std::chrono::seconds scavenge_time{0};
 };
 

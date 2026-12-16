@@ -20,17 +20,12 @@
 #include <string>
 
 #include "pstore/http/channel_container.hpp"
+#include "pstore/http/tls_identity.hpp"
 #include "pstore/romfs/romfs.hpp"
 
 struct lws_context;
 
 namespace pstore::http {
-
-  /// The PEM files which give a server its TLS identity.
-  struct tls_identity {
-    std::string certificate_path;
-    std::string private_key_path;
-  };
 
   struct lws_server_options {
     /// The port on which to listen. If 0, the system will choose an ephemeral port.

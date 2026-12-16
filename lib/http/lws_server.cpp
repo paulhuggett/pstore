@@ -29,6 +29,8 @@
 #include <chrono>
 #include <cstring>
 #include <deque>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <sstream>
 #include <string_view>
@@ -47,6 +49,7 @@
 #include "pstore/os/logging.hpp"
 #include "pstore/os/thread.hpp"
 #include "pstore/support/scope_guard.hpp"
+#include "pstore/support/utf.hpp"
 
 using namespace std::string_view_literals;
 
@@ -238,6 +241,20 @@ namespace {
     }
     log (p, "lws: ", std::string{text});
   }
+
+#ifdef _WIN32
+  /// Returns the contents of a file or an empty string if it can't be read. The path is UTF-8
+  /// encoded.
+  std::string read_file (std::string const & path) {
+    std::ifstream is{pstore::utf::win32::to16 (path), std::ios::binary};
+    std::string result{std::istreambuf_iterator<char>{is}, std::istreambuf_iterator<char>{}};
+    if (!is || result.empty ()) {
+      log (priority::error, "Could not read ", path);
+      return {};
+    }
+    return result;
+  }
+#endif // _WIN32
 
   //*                  _           *
   //*  ___ ___ _ ___ _(_)__ ___    *
@@ -661,10 +678,29 @@ namespace pstore::http {
     info.server_string = "pstore-http";
     info.retry_and_idle_policy = &idle_policy;
     info.options = LWS_SERVER_OPTION_EXPLICIT_VHOSTS | LWS_SERVER_OPTION_VALIDATE_UTF8;
+#ifdef _WIN32
+    // These must outlive the context.
+    std::string certificate;
+    std::string private_key;
+#endif
     if (options_.tls) {
       info.options |= LWS_SERVER_OPTION_DO_SSL_GLOBAL_INIT;
+#ifdef _WIN32
+      // libwebsockets opens these files with fopen() which doesn't understand UTF-8 paths.
+      certificate = read_file (options_.tls->certificate_path);
+      private_key = read_file (options_.tls->private_key_path);
+      if (certificate.empty () || private_key.empty ()) {
+        return false;
+      }
+      // The lengths include the terminating null character.
+      info.server_ssl_cert_mem = certificate.c_str ();
+      info.server_ssl_cert_mem_len = static_cast<unsigned> (certificate.length () + 1);
+      info.server_ssl_private_key_mem = private_key.c_str ();
+      info.server_ssl_private_key_mem_len = static_cast<unsigned> (private_key.length () + 1);
+#else
       info.ssl_cert_filepath = options_.tls->certificate_path.c_str ();
       info.ssl_private_key_filepath = options_.tls->private_key_path.c_str ();
+#endif
     }
 
     std::unique_ptr<lws_context, decltype (&lws_context_destroy)> const context{

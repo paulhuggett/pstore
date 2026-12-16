@@ -8,6 +8,8 @@
 #
 #===----------------------------------------------------------------------===//
 if (PSTORE_HTTPD)
-  add_pstore_unit_test (pstore-http-unit-tests test_media_type.cpp)
+  add_pstore_unit_test (
+    pstore-http-unit-tests test_media_type.cpp test_tls_identity.cpp
+  )
   target_link_libraries (pstore-http-unit-tests PUBLIC pstore-http)
 endif ()
