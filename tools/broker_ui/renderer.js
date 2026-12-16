@@ -20,19 +20,9 @@ const bridgeAPI = window.bridgeAPI;
 function newWS (broker, channel, onMessage) {
   const socket = new WebSocket(broker + '/' + channel)
   socket.onerror = event => {
-    // FIXME: this is no longer possible in Electron: page rendering now runs
-    // in its own process. See the Electron IPC docs.
-    // https://www.electronjs.org/docs/latest/tutorial/ipc
-    dialog.showMessageBox({
-      type: 'error',
-      buttons: ['Quit', 'Retry'],
-      message: 'Connection to socket failed',
-      detail: 'Unable to contact the pstore-brokerd process at localhost. Is it running?',
-      cancelId: 0,
-      defaultId: 1
-    }).then(p => {
-      console.log('button clicked was ', p.response)
-      if (p.response === 1) {
+    // Only the main process can show a dialog.
+    bridgeAPI.connectionFailed().then(retry => {
+      if (retry) {
         return newWS(broker, channel, onMessage)
       }
     }).catch(error => {

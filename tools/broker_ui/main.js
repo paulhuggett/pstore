@@ -13,7 +13,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-const { app, BrowserWindow, /* ipcMain, */ nativeTheme, session } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, session } = require('electron')
 const { X509Certificate } = require('crypto')
 const fs = require('fs')
 const os = require('os')
@@ -65,6 +65,33 @@ function createWindow () {
   // ipcMain.handle('dark-mode:system', () => {nativeTheme.themeSource = 'system'})
   return mainWindow
 }
+
+// Tells the user that the broker can't be reached. Resolves to true if they want to try again; quits
+// the application if they don't.
+async function askToRetry (window) {
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'error',
+    buttons: ['Quit', 'Retry'],
+    message: 'Connection to socket failed',
+    detail: `Unable to contact the pstore-brokerd process at ${brokerURL.origin}. Is it running?`,
+    cancelId: 0,
+    defaultId: 1
+  })
+  const retry = response === 1
+  if (!retry) {
+    app.quit()
+  }
+  return retry
+}
+
+// The page has several connections to the broker and they usually fail together. All of the failures
+// that arrive while the user is being asked share a single prompt and its answer.
+let retryPrompt = null
+ipcMain.handle('connection-failed', event => {
+  retryPrompt ??= askToRetry(BrowserWindow.fromWebContents(event.sender))
+    .finally(() => { retryPrompt = null })
+  return retryPrompt
+})
 
 // The broker refuses WebSocket connections from web pages that it didn't serve. We're an application
 // rather than a web page, so don't send the "Origin" header which describes our page's file.

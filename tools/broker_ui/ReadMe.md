@@ -18,4 +18,4 @@ Two environment variables change where the application looks:
 | `PSTORE_BROKER_URL` | The broker’s address. Use `ws://localhost:8080` if the broker was started with `--disable-tls`. |
 | `PSTORE_BROKER_CERT` | The path of the broker’s PEM certificate. Needed if the broker is run by a different user or was given a self-signed certificate with `--tls-cert`. |
 
-Note that `pstore-brokerd` must be running for this tool to work. If it is not, you’ll be prompted to retry the connection.
+Note that `pstore-brokerd` must be running for this tool to work. If the application can’t connect when it starts, you’ll be asked whether to retry the connection or to quit.
