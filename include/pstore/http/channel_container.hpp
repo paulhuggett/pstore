@@ -1,4 +1,4 @@
-//===- include/pstore/http_lws/channel_container.hpp ----------------------===//
+//===- include/pstore/http/channel_container.hpp --------------------------===//
 //===----------------------------------------------------------------------===//
 //
 // Part of the pstore project, under the Apache License v2.0 with LLVM Exceptions.
@@ -11,8 +11,8 @@
 /// \brief Defines the collection of channels to which an HTTP server's WebSocket clients may
 /// subscribe.
 
-#ifndef PSTORE_HTTP_LWS_CHANNEL_CONTAINER_HPP
-#define PSTORE_HTTP_LWS_CHANNEL_CONTAINER_HPP
+#ifndef PSTORE_HTTP_CHANNEL_CONTAINER_HPP
+#define PSTORE_HTTP_CHANNEL_CONTAINER_HPP
 
 #include <string>
 #include <tuple>
@@ -22,13 +22,13 @@
 #include "pstore/os/signal_cv.hpp"
 #include "pstore/support/gsl.hpp"
 
-namespace pstore::http_lws {
+namespace pstore::http {
 
   using channel_container_entry =
     std::tuple<gsl::not_null<brokerface::channel<descriptor_condition_variable> *>,
                gsl::not_null<descriptor_condition_variable *>>;
   using channel_container = std::unordered_map<std::string, channel_container_entry>;
 
-} // end namespace pstore::http_lws
+} // end namespace pstore::http
 
-#endif // PSTORE_HTTP_LWS_CHANNEL_CONTAINER_HPP
+#endif // PSTORE_HTTP_CHANNEL_CONTAINER_HPP

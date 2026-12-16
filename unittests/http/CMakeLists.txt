@@ -1,4 +1,4 @@
-#===- unittests/http_lws/CMakeLists.txt ----------------------------------===//
+#===- unittests/http/CMakeLists.txt ---------------------------------------===//
 #===----------------------------------------------------------------------===//
 #
 # Part of the pstore project, under the Apache License v2.0 with LLVM Exceptions.
@@ -7,7 +7,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 #===----------------------------------------------------------------------===//
-if (PSTORE_HTTPD_LWS)
-  add_pstore_unit_test (pstore-http-lws-unit-tests test_media_type.cpp)
-  target_link_libraries (pstore-http-lws-unit-tests PUBLIC pstore-http-lws)
+if (PSTORE_HTTPD)
+  add_pstore_unit_test (pstore-http-unit-tests test_media_type.cpp)
+  target_link_libraries (pstore-http-unit-tests PUBLIC pstore-http)
 endif ()

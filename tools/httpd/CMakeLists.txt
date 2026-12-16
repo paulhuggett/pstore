@@ -14,7 +14,7 @@
 #
 #===----------------------------------------------------------------------===//
 
-if (PSTORE_HTTPD_LWS)
+if (PSTORE_HTTPD)
   # Run pstore-genromfs to create the structures for the HTTP server's built-in
   # file system.
   set (pstore_http_fs_source "${CMAKE_CURRENT_BINARY_DIR}/fs.cpp")
@@ -26,9 +26,9 @@ if (PSTORE_HTTPD_LWS)
 
   add_pstore_executable (pstore-httpd httpd.cpp "${pstore_http_fs_source}")
   target_link_libraries (
-    pstore-httpd PUBLIC pstore-command-line pstore-http-lws
+    pstore-httpd PUBLIC pstore-command-line pstore-http
   )
-  run_pstore_unit_test (pstore-httpd pstore-http-lws-unit-tests)
+  run_pstore_unit_test (pstore-httpd pstore-http-unit-tests)
 else ()
-  message (STATUS "pstore-httpd is excluded (PSTORE_HTTPD_LWS)")
+  message (STATUS "pstore-httpd is excluded (PSTORE_HTTPD)")
 endif ()

@@ -37,7 +37,7 @@ if (NOT WIN32)
       FATAL_ERROR
         "pstore's HTTP server needs OpenSSL's headers and libraries. Install them (the package is "
         "named libssl-dev on Debian and Ubuntu, openssl-devel on Fedora, and openssl@3 in "
-        "Homebrew), set OPENSSL_ROOT_DIR to their location, or set PSTORE_HTTPD_LWS to Off to "
+        "Homebrew), set OPENSSL_ROOT_DIR to their location, or set PSTORE_HTTPD to Off to "
         "build without the server."
     )
   endif ()

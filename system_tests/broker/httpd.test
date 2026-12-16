@@ -4,7 +4,7 @@
 # %binaries = the directories containing the executable binaries
 # %t = temporary file name unique to the test
 
-REQUIRES: broker, httpd_lws
+REQUIRES: broker, httpd
 RUN: %python "%S/httpd.py" "%binaries" > "%t"
 
 #eof http.test

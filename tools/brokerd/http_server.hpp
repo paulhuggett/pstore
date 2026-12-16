@@ -8,7 +8,7 @@
 //
 //===----------------------------------------------------------------------===//
 /// \file http_server.hpp
-/// \brief The broker's HTTP server. If PSTORE_HTTPD_LWS is off, its implementation does nothing.
+/// \brief The broker's HTTP server. If PSTORE_HTTPD is off, its implementation does nothing.
 
 #ifndef PSTORE_BROKERD_HTTP_SERVER_HPP
 #define PSTORE_BROKERD_HTTP_SERVER_HPP
@@ -16,7 +16,7 @@
 #include <functional>
 #include <memory>
 
-#include "pstore/http_lws/channel_container.hpp"
+#include "pstore/http/channel_container.hpp"
 #include "pstore/os/descriptor.hpp"
 
 /// Serves the broker's web pages and channels.
@@ -24,7 +24,7 @@ class http_server {
 public:
   /// \param port  The port on which to listen. If 0, the system will choose an ephemeral port.
   /// \param channels  The channels to which a WebSocket client may subscribe.
-  http_server (in_port_t port, pstore::http_lws::channel_container channels);
+  http_server (in_port_t port, pstore::http::channel_container channels);
   http_server (http_server const &) = delete;
   http_server (http_server &&) = delete;
 

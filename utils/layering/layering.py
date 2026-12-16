@@ -260,7 +260,7 @@ def cmake_target_from_path(p):
             ('core', Group.unit_test): 'core-unit-tests',
             ('diff', Group.unit_test): 'diff-unit-tests',
             ('dump', Group.unit_test): 'dump-unit-tests',
-            ('http-lws', Group.unit_test): 'http-lws-unit-tests',
+            ('http', Group.unit_test): 'http-unit-tests',
             ('json', Group.unit_test): 'json-unit-tests',
             ('mcrepo', Group.unit_test): 'mcrepo-unit-tests',
             ('serialize', Group.unit_test): 'serialize-unit-tests',

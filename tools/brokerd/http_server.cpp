@@ -14,26 +14,26 @@
 
 #include <utility>
 
-#include "pstore/http_lws/lws_server.hpp"
+#include "pstore/http/lws_server.hpp"
 
 extern pstore::romfs::romfs fs;
 
 struct http_server::implementation {
-  implementation (in_port_t const port, pstore::http_lws::channel_container c)
+  implementation (in_port_t const port, pstore::http::channel_container c)
           : channels{std::move (c)}
           , server{fs, channels, options (port)} {}
 
-  static pstore::http_lws::lws_server_options options (in_port_t const port) {
-    pstore::http_lws::lws_server_options result;
+  static pstore::http::lws_server_options options (in_port_t const port) {
+    pstore::http::lws_server_options result;
     result.port = port;
     return result;
   }
 
-  pstore::http_lws::channel_container const channels; // Must be first: the server refers to it.
-  pstore::http_lws::lws_server server;
+  pstore::http::channel_container const channels; // Must be first: the server refers to it.
+  pstore::http::lws_server server;
 };
 
-http_server::http_server (in_port_t const port, pstore::http_lws::channel_container channels)
+http_server::http_server (in_port_t const port, pstore::http::channel_container channels)
         : impl_{std::make_unique<implementation> (port, std::move (channels))} {}
 
 http_server::~http_server () noexcept = default;
