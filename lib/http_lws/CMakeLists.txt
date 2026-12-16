@@ -16,12 +16,13 @@ if (PSTORE_HTTPD_LWS)
   add_pstore_library (
     TARGET pstore-http-lws
     NAME http_lws
-    SOURCES lws_server.cpp
+    SOURCES http_date.cpp lws_server.cpp media_type.cpp
     HEADER_DIR "${PSTORE_ROOT_DIR}/include/pstore/http_lws"
-    INCLUDES lws_server.hpp
+    INCLUDES channel_container.hpp http_date.hpp lws_server.hpp media_type.hpp
   )
   target_link_libraries (
-    pstore-http-lws PUBLIC pstore-http pstore-romfs PRIVATE websockets
+    pstore-http-lws PUBLIC pstore-brokerface pstore-os pstore-romfs
+                           pstore-support PRIVATE websockets
   )
   add_clang_tidy_target (pstore-http-lws)
 endif ()

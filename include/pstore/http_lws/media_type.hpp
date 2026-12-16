@@ -1,4 +1,4 @@
-//===- include/pstore/http/media_type.hpp -----------------*- mode: C++ -*-===//
+//===- include/pstore/http_lws/media_type.hpp -------------*- mode: C++ -*-===//
 //*                     _ _         _                     *
 //*  _ __ ___   ___  __| (_) __ _  | |_ _   _ _ __   ___  *
 //* | '_ ` _ \ / _ \/ _` | |/ _` | | __| | | | '_ \ / _ \ *
@@ -13,20 +13,20 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-#ifndef PSTORE_HTTP_MEDIA_TYPE_HPP
-#define PSTORE_HTTP_MEDIA_TYPE_HPP
+#ifndef PSTORE_HTTP_LWS_MEDIA_TYPE_HPP
+#define PSTORE_HTTP_LWS_MEDIA_TYPE_HPP
 
 #include <string>
 
 #include "pstore/support/gsl.hpp"
 #include "pstore/support/portab.hpp"
 
-namespace pstore::http {
+namespace pstore::http_lws {
 
   gsl::czstring PSTORE_NONNULL media_type_from_extension (gsl::czstring PSTORE_NONNULL extension);
 
   gsl::czstring PSTORE_NONNULL media_type_from_filename (std::string const & filename);
 
-} // end namespace pstore::http
+} // end namespace pstore::http_lws
 
-#endif // PSTORE_HTTP_MEDIA_TYPE_HPP
+#endif // PSTORE_HTTP_LWS_MEDIA_TYPE_HPP

@@ -95,7 +95,7 @@ if lit_config.params.get ('broker') is not None:
     config.available_features.add ('broker')
 
 # add 'httpd_lws' if '--param httpd_lws' was specified on the command line. This
-# indicates that pstore-httpd was built using libwebsockets.
+# indicates that pstore-httpd was built and that the broker has an HTTP server.
 if lit_config.params.get ('httpd_lws') is not None:
     config.available_features.add ('httpd_lws')
 

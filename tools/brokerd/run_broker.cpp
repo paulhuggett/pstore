@@ -139,10 +139,10 @@ namespace {
   // http channels
   // ~~~~~~~~~~~~~
   /// Returns the channels to which the HTTP server's clients may subscribe.
-  http::channel_container http_channels () {
+  http_lws::channel_container http_channels () {
     return {
-      {"commits", http::channel_container_entry{&broker::commits_channel, &broker::commits_cv}},
-      {"uptime", http::channel_container_entry{&broker::uptime_channel, &broker::uptime_cv}},
+      {"commits", http_lws::channel_container_entry{&broker::commits_channel, &broker::commits_cv}},
+      {"uptime", http_lws::channel_container_entry{&broker::uptime_channel, &broker::uptime_cv}},
     };
   }
 } // namespace

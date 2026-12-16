@@ -11,8 +11,37 @@ include (FetchContent)
 
 # Fetches libwebsockets and creates the "websockets" static library target.
 #
-# TLS is provided by SChannel on Windows and by OpenSSL elsewhere. On macOS, set
+# TLS is provided by SChannel on Windows and by OpenSSL elsewhere. Set
 # OPENSSL_ROOT_DIR if CMake doesn't find the desired version.
+if (NOT WIN32)
+  # Homebrew doesn't install OpenSSL where CMake will find it.
+  if (APPLE AND NOT OPENSSL_ROOT_DIR AND NOT DEFINED ENV{OPENSSL_ROOT_DIR})
+    find_program (PSTORE_BREW_EXECUTABLE brew DOC "The Homebrew tool's location")
+    if (PSTORE_BREW_EXECUTABLE)
+      execute_process (
+        COMMAND "${PSTORE_BREW_EXECUTABLE}" --prefix openssl@3
+        OUTPUT_VARIABLE brew_openssl
+        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET
+      )
+      if (EXISTS "${brew_openssl}/include/openssl/ssl.h")
+        set (OPENSSL_ROOT_DIR "${brew_openssl}"
+             CACHE PATH "The directory in which OpenSSL is installed"
+        )
+      endif ()
+    endif ()
+  endif ()
+
+  find_package (OpenSSL)
+  if (NOT OPENSSL_FOUND)
+    message (
+      FATAL_ERROR
+        "pstore's HTTP server needs OpenSSL's headers and libraries. Install them (the package is "
+        "named libssl-dev on Debian and Ubuntu, openssl-devel on Fedora, and openssl@3 in "
+        "Homebrew), set OPENSSL_ROOT_DIR to their location, or set PSTORE_HTTPD_LWS to Off to "
+        "build without the server."
+    )
+  endif ()
+endif ()
 
 # The features that we need.
 set (LWS_WITH_HTTP2 Yes CACHE BOOL "Compile with server support for HTTP/2")

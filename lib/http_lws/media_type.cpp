@@ -1,4 +1,4 @@
-//===- lib/http/media_type.cpp --------------------------------------------===//
+//===- lib/http_lws/media_type.cpp ----------------------------------------===//
 //*                     _ _         _                     *
 //*  _ __ ___   ___  __| (_) __ _  | |_ _   _ _ __   ___  *
 //* | '_ ` _ \ / _ \/ _` | |/ _` | | __| | | | '_ \ / _ \ *
@@ -13,7 +13,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-#include "pstore/http/media_type.hpp"
+#include "pstore/http_lws/media_type.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -43,7 +43,7 @@ namespace {
 
 } // end anonymous namespace
 
-namespace pstore::http {
+namespace pstore::http_lws {
 
   gsl::czstring PSTORE_NONNULL
   media_type_from_extension (gsl::czstring const PSTORE_NONNULL extension) {
@@ -69,4 +69,4 @@ namespace pstore::http {
       filename.c_str () + (dot_pos == std::string::npos ? filename.length () : dot_pos));
   }
 
-} // end namespace pstore::http
+} // end namespace pstore::http_lws

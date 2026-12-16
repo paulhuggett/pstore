@@ -19,7 +19,7 @@
 #include <optional>
 #include <string>
 
-#include "pstore/http/channel_container.hpp"
+#include "pstore/http_lws/channel_container.hpp"
 #include "pstore/romfs/romfs.hpp"
 
 struct lws_context;
@@ -55,7 +55,7 @@ namespace pstore::http_lws {
     /// \param channels  The channels to which a WebSocket client may subscribe. The channel named
     ///   "x" is published at the path "/x".
     /// \param options  Controls where and how the server listens.
-    lws_server (romfs::romfs const & file_system, http::channel_container const & channels,
+    lws_server (romfs::romfs const & file_system, channel_container const & channels,
                 lws_server_options options);
     lws_server (lws_server const &) = delete;
     lws_server (lws_server &&) = delete;
@@ -77,7 +77,7 @@ namespace pstore::http_lws {
 
   private:
     romfs::romfs const & file_system_;
-    http::channel_container const & channels_;
+    channel_container const & channels_;
     lws_server_options const options_;
 
     std::atomic<bool> stopping_{false};

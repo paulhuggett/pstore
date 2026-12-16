@@ -1,4 +1,4 @@
-//===- lib/http/http_date.cpp ---------------------------------------------===//
+//===- lib/http_lws/http_date.cpp -----------------------------------------===//
 //*  _     _   _               _       _        *
 //* | |__ | |_| |_ _ __     __| | __ _| |_ ___  *
 //* | '_ \| __| __| '_ \   / _` |/ _` | __/ _ \ *
@@ -13,7 +13,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-#include "pstore/http/http_date.hpp"
+#include "pstore/http_lws/http_date.hpp"
 
 #include <algorithm>
 #include <array>
@@ -32,7 +32,7 @@ namespace {
 
 } // end anonymous namespace
 
-namespace pstore::http {
+namespace pstore::http_lws {
 
   // Produce a date in http-date format (https://tools.ietf.org/html/rfc7231#page-65)
   std::string http_date (time_t const time) {
@@ -86,4 +86,4 @@ namespace pstore::http {
     return http_date (std::chrono::system_clock::to_time_t (time));
   }
 
-} // end namespace pstore::http
+} // end namespace pstore::http_lws

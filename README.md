@@ -38,6 +38,7 @@ In addition, there’s support for FreeBSD 11, NetBSD 9.1, and Solaris 11.4.
 To build it, you’ll also need the following tools:
 
 -   [cmake](http://cmake.org) (version 3.4 or later, version 3.8 or later if using Visual Studio)
+-   [OpenSSL](https://www.openssl.org) headers and libraries (Linux, macOS, and other Unix-like systems). These are used by the broker’s HTTP server and are provided by the `libssl-dev` package on Ubuntu or `openssl@3` from [Homebrew](https://brew.sh) on macOS. Pass `-D PSTORE_HTTPD_LWS=No` to `cmake` to build without the server.
 
 Optionally:
 
