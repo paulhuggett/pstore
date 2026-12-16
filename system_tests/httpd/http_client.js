@@ -35,9 +35,10 @@ function with_timeout (promise, what) {
 // --------------------------------
 
 /// Starts a server and waits for it to be ready. The first capture of \p listening, which is matched
-/// against the server's output, must be its port number.
-async function start_server (exe, args, listening) {
-    const child = child_process.spawn (exe, args, {stdio : [ 'ignore', 'pipe', 'inherit' ]});
+/// against the server's output, must be its port number. \p env adds to the environment variables.
+async function start_server (exe, args, listening, env = {}) {
+    const child = child_process.spawn (
+        exe, args, {stdio : [ 'ignore', 'pipe', 'inherit' ], env : {...process.env, ...env}});
     const exited = new Promise (resolve => child.on ('exit', (code, signal) => resolve ({code, signal})));
     const port = await with_timeout (new Promise ((resolve, reject) => {
         let output = '';
@@ -60,11 +61,22 @@ async function start_server (exe, args, listening) {
 // HTTP
 // ----
 
+/// Returns the request options which describe a server. If it has a "ca" member, the server uses TLS
+/// and must have a certificate for "servername" (by default, the host's address).
+function address (server) {
+    const result = {host, port : server.port};
+    if (server.ca) {
+        result.ca = server.ca;
+        result.servername = server.servername || '';
+    }
+    return result;
+}
+
 /// Sends an HTTP/1.1 request.
 function request (server, options) {
     const module = server.ca ? https : http;
     return with_timeout (new Promise ((resolve, reject) => {
-        const req = module.request ({host, port : server.port, ca : server.ca, ...options}, res => {
+        const req = module.request ({...address (server), ...options}, res => {
             const chunks = [];
             res.on ('data', chunk => chunks.push (chunk));
             res.on ('end', () => resolve ({
@@ -214,9 +226,7 @@ function ws_connect (server, url_path, headers = {}) {
     const module = server.ca ? https : http;
     return with_timeout (new Promise ((resolve, reject) => {
         const req = module.request ({
-            host,
-            port : server.port,
-            ca : server.ca,
+            ...address (server),
             path : url_path,
             agent : false,
             headers : {

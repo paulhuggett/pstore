@@ -16,9 +16,10 @@ if (PSTORE_HTTPD)
   add_pstore_library (
     TARGET pstore-http
     NAME http
-    SOURCES http_date.cpp lws_server.cpp media_type.cpp
+    SOURCES http_date.cpp lws_server.cpp media_type.cpp tls_identity.cpp
     HEADER_DIR "${PSTORE_ROOT_DIR}/include/pstore/http"
     INCLUDES channel_container.hpp http_date.hpp lws_server.hpp media_type.hpp
+             tls_identity.hpp
   )
   target_link_libraries (
     pstore-http PUBLIC pstore-brokerface pstore-os pstore-romfs

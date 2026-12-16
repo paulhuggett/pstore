@@ -80,14 +80,15 @@ namespace {
   // create http worker thread
   // ~~~~~~~~~~~~~~~~~~~~~~~~~
   void create_http_worker_thread (gsl::not_null<std::vector<std::future<void>> *> const futures,
-                                  gsl::not_null<http_server *> const http, bool announce_port) {
+                                  gsl::not_null<http_server *> const http, bool const use_tls,
+                                  bool const announce_port) {
     futures->push_back (create_thread (
-      [announce_port] (http_server * const server) {
+      [use_tls, announce_port] (http_server * const server) {
         thread_init ("http");
-        server->run ([announce_port] (in_port_t const port) {
+        server->run ([use_tls, announce_port] (in_port_t const port) {
           if (announce_port) {
             std::scoped_lock<decltype (broker::iomut)> lock{broker::iomut};
-            std::cout << "HTTP listening on port " << port << std::endl;
+            std::cout << (use_tls ? "HTTPS" : "HTTP") << " listening on port " << port << std::endl;
           }
         });
       },
@@ -178,8 +179,8 @@ int run_broker (switches const & opt) {
 
   // Empty if the HTTP server is disabled.
   std::optional<http_server> http;
-  if (opt.http_port.has_value ()) {
-    http.emplace (*opt.http_port, http_channels ());
+  if (opt.http.has_value ()) {
+    http.emplace (*opt.http, http_channels ());
   }
   auto const stop_http = [&http] () {
     if (http.has_value ()) {
@@ -200,7 +201,7 @@ int run_broker (switches const & opt) {
 
     futures = create_worker_threads (commands, fifo, scav, &uptime_done);
     if (http.has_value ()) {
-      create_http_worker_thread (&futures, &*http, opt.announce_http_port);
+      create_http_worker_thread (&futures, &*http, opt.http->use_tls, opt.announce_http_port);
     }
 
     if (opt.playback_path.has_value ()) {

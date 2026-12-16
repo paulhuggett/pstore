@@ -54,10 +54,18 @@ std::pair<switches, int> get_switches (int const argc, tchar * argv[]) {
     args.add<unsigned_opt> ("read-threads"sv, desc{"The number of pipe reading threads"}, init{2U});
 
   auto & http_port = args.add<opt<std::uint16_t>> (
-    "http-port"sv, desc{"The port on which to listen for HTTP connections"}, init{in_port_t{8080}},
+    "http-port"sv, desc{"The port on which to listen for HTTPS connections"}, init{in_port_t{8080}},
     meta{"port"});
   auto & disable_http =
     args.add<bool_opt> ("disable-http"sv, desc{"Disable the HTTP server"}, init{false});
+  auto & disable_tls = args.add<bool_opt> (
+    "disable-tls"sv, desc{"Serve plain-text HTTP rather than HTTPS"}, init{false});
+  auto & tls_cert = args.add<string_opt> (
+    "tls-cert"sv,
+    desc{"The path of the HTTP server's PEM certificate. By default, the broker creates its own"},
+    meta{"path"});
+  auto & tls_key = args.add<string_opt> (
+    "tls-key"sv, desc{"The path of the PEM private key for the certificate"}, meta{"path"});
 
   auto & announce_http_port =
     args.add<bool_opt> (name{"announce-http-port"sv},
@@ -77,8 +85,22 @@ std::pair<switches, int> get_switches (int const argc, tchar * argv[]) {
   result.pipe_path = path_option (pipe_path);
   result.num_read_threads = num_read_threads.get ();
   result.announce_http_port = announce_http_port.get ();
-  result.http_port = disable_http ? std::optional<in_port_t> (std::nullopt)
-                                  : std::optional<in_port_t> (http_port.get ());
+  if (tls_cert.get ().empty () != tls_key.get ().empty ()) {
+    error_stream << PSTORE_NATIVE_TEXT ("--tls-cert and --tls-key must be used together\n");
+    return {std::move (result), EXIT_FAILURE};
+  }
+  if (disable_tls && !tls_cert.get ().empty ()) {
+    error_stream << PSTORE_NATIVE_TEXT ("--disable-tls and --tls-cert can't be used together\n");
+    return {std::move (result), EXIT_FAILURE};
+  }
+  if (!disable_http) {
+    auto & http = result.http.emplace ();
+    http.port = http_port.get ();
+    http.use_tls = !disable_tls;
+    if (!tls_cert.get ().empty ()) {
+      http.certificate = http_server_options::certificate_files{tls_cert.get (), tls_key.get ()};
+    }
+  }
   result.scavenge_time = std::chrono::seconds{scavenge_time.get ()};
   return {std::move (result), EXIT_SUCCESS};
 }

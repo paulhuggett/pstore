@@ -17,7 +17,8 @@
 
 struct http_server::implementation {};
 
-http_server::http_server (in_port_t const /*port*/, pstore::http::channel_container /*channels*/) {}
+http_server::http_server (http_server_options const & /*options*/,
+                          pstore::http::channel_container /*channels*/) {}
 
 http_server::~http_server () noexcept = default;
 

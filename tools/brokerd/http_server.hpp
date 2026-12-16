@@ -15,16 +15,33 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
 
 #include "pstore/http/channel_container.hpp"
 #include "pstore/os/descriptor.hpp"
 
+struct http_server_options {
+  /// The PEM files with which the server identifies itself.
+  struct certificate_files {
+    std::string certificate;
+    std::string private_key;
+  };
+
+  /// The port on which to listen. If 0, the system will choose an ephemeral port.
+  in_port_t port = 8080;
+  /// If true, the server speaks only TLS (https: and wss:). Otherwise, it is plain-text.
+  bool use_tls = true;
+  /// If not set, a TLS server uses a self-signed certificate which is created when first needed.
+  std::optional<certificate_files> certificate;
+};
+
 /// Serves the broker's web pages and channels.
 class http_server {
 public:
-  /// \param port  The port on which to listen. If 0, the system will choose an ephemeral port.
+  /// \param options  Controls where and how the server listens.
   /// \param channels  The channels to which a WebSocket client may subscribe.
-  http_server (in_port_t port, pstore::http::channel_container channels);
+  http_server (http_server_options const & options, pstore::http::channel_container channels);
   http_server (http_server const &) = delete;
   http_server (http_server &&) = delete;
 

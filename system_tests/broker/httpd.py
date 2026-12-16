@@ -20,9 +20,12 @@ import functools
 import logging
 import os.path
 import re
+import shutil
 import signal
+import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 
 if sys.version_info.major >= 3:
@@ -64,11 +67,12 @@ def kill(process):
     process.kill ()
 
 
-def start_broker(broker_path, timeout=60, switches=None):
+def start_broker(broker_path, home, timeout=60, switches=None):
     """
     Starts the broker process.
 
     :param broker_path: The path of the broker executable.
+    :param home: The directory in which the broker will create its TLS certificate.
     :param timeout: If the process is silent for longer than the timeout value (in seconds), the
         process is killed and the test failed.
     :param switches: A dictionary containing additional switches to pass to the broker when it is
@@ -100,13 +104,14 @@ def start_broker(broker_path, timeout=60, switches=None):
                                stdout = subprocess.PIPE,
                                stderr = subprocess.STDOUT,
                                creationflags = creation_flags(),
+                               env = dict(os.environ, HOME=home, LOCALAPPDATA=home),
                                universal_newlines = True)
 
     watchdog = WatchdogTimer(timeout=timeout, callback=kill, args=(process,), name='broker-watchdog')
 
     while True:
         line = get_process_output(process, watchdog)
-        m = re.match ('^HTTP listening on port ([0-9]+)$', line)
+        m = re.match ('^HTTPS listening on port ([0-9]+)$', line)
         if m is not None:
             port = int (m.group (1))
             return BrokerInfo(watchdog, process, port)
@@ -133,9 +138,20 @@ def kill_broker(process):
     logging.info('Broker exited. Done.')
 
 
-def http_get(host, port, method="GET", path="/index.html"):
+def certificate_path(home):
+    """
+    Returns the path of the certificate that the broker creates for itself.
+
+    :param home: The directory that was passed to start_broker().
+    :return: The path of a PEM file.
+    """
+
+    return os.path.join(home, 'pstore' if common.IS_WINDOWS else '.pstore', 'broker', 'cert.pem')
+
+
+def https_get(host, port, certificate, method="GET", path="/index.html"):
     logging.info('Connecting to broker at %s:%d', host, port)
-    conn = httplib.HTTPConnection(host, port)
+    conn = httplib.HTTPSConnection(host, port, context=ssl.create_default_context(cafile=certificate))
     conn.connect()
 
     logging.info('Request %s %s from %s:%d', method, path, host, port)
@@ -153,15 +169,19 @@ def check_reply (reply):
 
 def main(broker_path, host, timeout):
     exit_code = EXIT_SUCCESS
-    broker_info = start_broker(broker_path, timeout)
+    home = tempfile.mkdtemp(prefix='pstore-')
     try:
-        reply = http_get(host, broker_info.port).decode("utf-8")
-        logging.info ('Reply was: %s', reply)
-        if not check_reply(reply):
-            exit_code = EXIT_FAILURE
+        broker_info = start_broker(broker_path, home, timeout)
+        try:
+            reply = https_get(host, broker_info.port, certificate_path(home)).decode("utf-8")
+            logging.info ('Reply was: %s', reply)
+            if not check_reply(reply):
+                exit_code = EXIT_FAILURE
+        finally:
+            broker_info.watchdog.restart()
+            kill_broker(broker_info.process)
     finally:
-        broker_info.watchdog.restart()
-        kill_broker(broker_info.process)
+        shutil.rmtree(home, ignore_errors=True)
     return exit_code
 
 
