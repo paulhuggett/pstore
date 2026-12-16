@@ -1,4 +1,4 @@
-//===- unittests/http_lws/test_media_type.cpp -----------------------------===//
+//===- unittests/http/test_media_type.cpp ---------------------------------===//
 //*                     _ _         _                     *
 //*  _ __ ___   ___  __| (_) __ _  | |_ _   _ _ __   ___  *
 //* | '_ ` _ \ / _ \/ _` | |/ _` | | __| | | | '_ \ / _ \ *
@@ -13,20 +13,20 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-#include "pstore/http_lws/media_type.hpp"
+#include "pstore/http/media_type.hpp"
 #include <gtest/gtest.h>
 
 TEST (MediaType, Empty) {
-  EXPECT_STREQ (pstore::http_lws::media_type_from_extension (""), "application/octet-stream");
-  EXPECT_STREQ (pstore::http_lws::media_type_from_filename (""), "application/octet-stream");
+  EXPECT_STREQ (pstore::http::media_type_from_extension (""), "application/octet-stream");
+  EXPECT_STREQ (pstore::http::media_type_from_filename (""), "application/octet-stream");
 }
 
 TEST (MediaType, JSON) {
-  EXPECT_STREQ (pstore::http_lws::media_type_from_extension (".json"), "application/json");
-  EXPECT_STREQ (pstore::http_lws::media_type_from_filename ("foo.json"), "application/json");
+  EXPECT_STREQ (pstore::http::media_type_from_extension (".json"), "application/json");
+  EXPECT_STREQ (pstore::http::media_type_from_filename ("foo.json"), "application/json");
 }
 
 TEST (MediaType, Unknown) {
-  EXPECT_STREQ (pstore::http_lws::media_type_from_extension (".foo"), "application/octet-stream");
-  EXPECT_STREQ (pstore::http_lws::media_type_from_filename ("foo.foo"), "application/octet-stream");
+  EXPECT_STREQ (pstore::http::media_type_from_extension (".foo"), "application/octet-stream");
+  EXPECT_STREQ (pstore::http::media_type_from_filename ("foo.foo"), "application/octet-stream");
 }

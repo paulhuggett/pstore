@@ -5,7 +5,7 @@
 # %openssl = the path of the openssl tool (empty if it wasn't found)
 # %t = temporary file name unique to the test
 
-REQUIRES: httpd_lws, nodejs
+REQUIRES: httpd, nodejs
 RUN: "%nodejs" "%S/lws_httpd.js" "%binaries" "%t" "%openssl"
 
 #eof lws_httpd.test

@@ -34,12 +34,12 @@ else ()
   set (PSTORE_EXCEPTIONS Yes)
 
   # The "pstore_broker_http" variables are also used by the Windows service.
-  if (PSTORE_HTTPD_LWS)
+  if (PSTORE_HTTPD)
     set (pstore_http_fs_source "${CMAKE_CURRENT_BINARY_DIR}/fs.cpp")
     set (pstore_broker_http_source http_server.cpp)
-    set (pstore_broker_http_library pstore-http-lws)
+    set (pstore_broker_http_library pstore-http)
   else ()
-    message (STATUS "pstore broker has no HTTP server (PSTORE_HTTPD_LWS)")
+    message (STATUS "pstore broker has no HTTP server (PSTORE_HTTPD)")
     set (pstore_http_fs_source)
     set (pstore_broker_http_source http_server_none.cpp)
     set (pstore_broker_http_library)
@@ -74,7 +74,7 @@ else ()
   run_pstore_unit_test (pstore-brokerd pstore-brokerface-unit-tests)
   run_pstore_unit_test (pstore-brokerd pstore-broker-unit-tests)
 
-  if (PSTORE_HTTPD_LWS)
+  if (PSTORE_HTTPD)
     # Run pstore-genromfs to create the structures for the HTTP server's built-in
     # file system.
     add_custom_command (

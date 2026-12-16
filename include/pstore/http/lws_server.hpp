@@ -1,4 +1,4 @@
-//===- include/pstore/http_lws/lws_server.hpp -----------------------------===//
+//===- include/pstore/http/lws_server.hpp ---------------------------------===//
 //===----------------------------------------------------------------------===//
 //
 // Part of the pstore project, under the Apache License v2.0 with LLVM Exceptions.
@@ -10,8 +10,8 @@
 /// \file lws_server.hpp
 /// \brief A prototype HTTP/1.1, HTTP/2, and WebSockets server built on libwebsockets.
 
-#ifndef PSTORE_HTTP_LWS_LWS_SERVER_HPP
-#define PSTORE_HTTP_LWS_LWS_SERVER_HPP
+#ifndef PSTORE_HTTP_LWS_SERVER_HPP
+#define PSTORE_HTTP_LWS_SERVER_HPP
 
 #include <atomic>
 #include <functional>
@@ -19,12 +19,12 @@
 #include <optional>
 #include <string>
 
-#include "pstore/http_lws/channel_container.hpp"
+#include "pstore/http/channel_container.hpp"
 #include "pstore/romfs/romfs.hpp"
 
 struct lws_context;
 
-namespace pstore::http_lws {
+namespace pstore::http {
 
   /// The PEM files which give a server its TLS identity.
   struct tls_identity {
@@ -86,6 +86,6 @@ namespace pstore::http_lws {
     lws_context * context_ = nullptr;
   };
 
-} // end namespace pstore::http_lws
+} // end namespace pstore::http
 
-#endif // PSTORE_HTTP_LWS_LWS_SERVER_HPP
+#endif // PSTORE_HTTP_LWS_SERVER_HPP

@@ -1,4 +1,4 @@
-//===- lib/http_lws/lws_server.cpp ----------------------------------------===//
+//===- lib/http/lws_server.cpp --------------------------------------------===//
 //===----------------------------------------------------------------------===//
 //
 // Part of the pstore project, under the Apache License v2.0 with LLVM Exceptions.
@@ -20,7 +20,7 @@
 #  define WIN32_LEAN_AND_MEAN
 #endif
 
-#include "pstore/http_lws/lws_server.hpp"
+#include "pstore/http/lws_server.hpp"
 
 // Standard library includes
 #include <algorithm>
@@ -42,8 +42,8 @@
 
 // pstore
 #include "pstore/core/file_header.hpp"
-#include "pstore/http_lws/http_date.hpp"
-#include "pstore/http_lws/media_type.hpp"
+#include "pstore/http/http_date.hpp"
+#include "pstore/http/media_type.hpp"
 #include "pstore/os/logging.hpp"
 #include "pstore/os/thread.hpp"
 #include "pstore/support/scope_guard.hpp"
@@ -109,7 +109,7 @@ namespace {
   /// Moves messages from a channel, on which any thread may publish, to the server's thread.
   class channel_relay {
   public:
-    channel_relay (pstore::http_lws::channel_container_entry const & channel, std::string name,
+    channel_relay (pstore::http::channel_container_entry const & channel, std::string name,
                    std::function<void ()> wake)
             : name_{std::move (name)}
             , wake_{std::move (wake)}
@@ -146,7 +146,7 @@ namespace {
     std::thread thread_; // Must be last: the thread uses the other members.
   };
 
-  // PSTORE_HTTPD_LWS requires exceptions so there's no need for PSTORE_TRY (which defeats
+  // PSTORE_HTTPD requires exceptions so there's no need for PSTORE_TRY (which defeats
   // clang-format here).
   void channel_relay::thread_entry () {
     try {
@@ -248,8 +248,7 @@ namespace {
   class service {
   public:
     service (pstore::romfs::romfs const & file_system,
-             pstore::http_lws::channel_container const & channels,
-             std::atomic<bool> const & stopping)
+             pstore::http::channel_container const & channels, std::atomic<bool> const & stopping)
             : file_system_{file_system}
             , channels_{channels}
             , stopping_{stopping} {}
@@ -289,7 +288,7 @@ namespace {
     void woken ();
 
     pstore::romfs::romfs const & file_system_;
-    pstore::http_lws::channel_container const & channels_;
+    pstore::http::channel_container const & channels_;
     std::atomic<bool> const & stopping_;
     std::time_t const start_time_ =
       std::chrono::system_clock::to_time_t (std::chrono::system_clock::now ());
@@ -395,7 +394,7 @@ namespace {
     if (details.size > 0) {
       body.resize (file->read (body.data (), sizeof (char), body.size ()));
     }
-    return this->respond (wsi, HTTP_STATUS_OK, pstore::http_lws::media_type_from_filename (path),
+    return this->respond (wsi, HTTP_STATUS_OK, pstore::http::media_type_from_filename (path),
                           std::move (body), details.mtime);
   }
 
@@ -415,9 +414,8 @@ namespace {
     };
 
     if (lws_add_http_common_headers (wsi, status, media_type, body.length (), &p, end) != 0 ||
-        !add ("date:", pstore::http_lws::http_date (std::chrono::system_clock::now ())) ||
-        (last_modified != 0 &&
-         !add ("last-modified:", pstore::http_lws::http_date (last_modified))) ||
+        !add ("date:", pstore::http::http_date (std::chrono::system_clock::now ())) ||
+        (last_modified != 0 && !add ("last-modified:", pstore::http::http_date (last_modified))) ||
         (status == HTTP_STATUS_METHOD_NOT_ALLOWED && !add ("allow:", "GET, HEAD"))) {
       return -1;
     }
@@ -616,12 +614,12 @@ namespace {
 
 } // end anonymous namespace
 
-namespace pstore::http_lws {
+namespace pstore::http {
 
   // (ctor)
   // ~~~~~~
   lws_server::lws_server (romfs::romfs const & file_system,
-                          http_lws::channel_container const & channels, lws_server_options options)
+                          http::channel_container const & channels, lws_server_options options)
           : file_system_{file_system}
           , channels_{channels}
           , options_{std::move (options)} {}
@@ -722,4 +720,4 @@ namespace pstore::http_lws {
     return ok;
   }
 
-} // end namespace pstore::http_lws
+} // end namespace pstore::http

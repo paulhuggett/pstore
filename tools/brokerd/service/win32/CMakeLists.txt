@@ -22,7 +22,7 @@ if (PSTORE_IS_INSIDE_LLVM)
 endif ()
 
 set (pstore_http_fs_source)
-if (PSTORE_HTTPD_LWS)
+if (PSTORE_HTTPD)
   set (pstore_http_fs_source "${CMAKE_CURRENT_BINARY_DIR}/fs.cpp")
 endif ()
 
@@ -56,7 +56,7 @@ target_link_libraries (
   pstore-broker-service PRIVATE pstore-broker ${pstore_broker_http_library}
 )
 
-if (PSTORE_HTTPD_LWS)
+if (PSTORE_HTTPD)
   # Run pstore-genromfs to create the structures for the HTTP server's built-in
   # file system.
   add_custom_command (

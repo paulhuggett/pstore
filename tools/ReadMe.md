@@ -69,7 +69,7 @@ Executables that are used to test the pstore library.
 | --- | --- |
 | [pstore&#8209;broker&#8209;poker](broker_poker/) | A utility for exercising the broker agent: used by the system tests.  |
 | [pstore&#8209;hamt&#8209;test](hamt_test/) | A utility to exercise and verify the behavior of the pstore index implementation. |
-| [pstore&#8209;httpd](httpd/) | A minimal HTTP server to exercise the [http_lws](../include/pstore/http_lws) library. Not built if `PSTORE_HTTPD_LWS` is off. |
+| [pstore&#8209;httpd](httpd/) | A minimal HTTP server to exercise the [http](../include/pstore/http) library. Not built if `PSTORE_HTTPD` is off. |
 | [pstore&#8209;inserter](inserter/) | A utility to exercise the digest index. |
 | [pstore&#8209;json](json/) | A small wrapper for the [JSON parser](../include/pstore/json) library. |
 | [pstore-lock-test](lock_test/) | A test for the cross-process transaction lock. |

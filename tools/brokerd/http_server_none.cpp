@@ -1,4 +1,4 @@
-//===- tools/brokerd/http_server_none.cpp --------------------------------===//
+//===- tools/brokerd/http_server_none.cpp ---------------------------------===//
 //===----------------------------------------------------------------------===//
 //
 // Part of the pstore project, under the Apache License v2.0 with LLVM Exceptions.
@@ -17,8 +17,7 @@
 
 struct http_server::implementation {};
 
-http_server::http_server (in_port_t const /*port*/,
-                          pstore::http_lws::channel_container /*channels*/) {}
+http_server::http_server (in_port_t const /*port*/, pstore::http::channel_container /*channels*/) {}
 
 http_server::~http_server () noexcept = default;
 
