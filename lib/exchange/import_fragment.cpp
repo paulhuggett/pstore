@@ -100,10 +100,8 @@ namespace pstore::exchange::import_ns {
           : ctxt_{ctxt}
           , transaction_{transaction}
           , names_{names}
-          , digest_{digest}
-          , oit_{ctxt->fragment.dispatchers} {
+          , digest_{digest} {
     PSTORE_ASSERT (&transaction->db () == ctxt->db);
-    ctxt->fragment.clear ();
   }
 
   gsl::czstring fragment_sections::name () const noexcept {
@@ -154,9 +152,16 @@ namespace pstore::exchange::import_ns {
     context * const ctxt = ctxt_;
     PSTORE_ASSERT (ctxt->db == &transaction_->db ());
 
-    auto & dispatchers = ctxt->fragment.dispatchers;
-    auto const dispatchers_begin = make_pointee_adaptor (dispatchers.begin ());
-    auto const dispatchers_end = make_pointee_adaptor (dispatchers.end ());
+    if (has_linked_definitions_) {
+      // The dispatchers must be in section-kind order. This is the last of the kinds.
+      static_assert (static_cast<std::size_t> (repo::section_kind::linked_definitions) + 1U ==
+                     repo::num_section_kinds);
+      auto const * const first = linked_definitions_.data ();
+      dispatchers_.emplace_back (std::make_unique<repo::linked_definitions_creation_dispatcher> (
+        first, first + linked_definitions_.size ()));
+    }
+    auto const dispatchers_begin = make_pointee_adaptor (dispatchers_.begin ());
+    auto const dispatchers_end = make_pointee_adaptor (dispatchers_.end ());
     auto const fext = repo::fragment::alloc (*transaction_, dispatchers_begin, dispatchers_end);
 
     // Check that the fragment is legal before we go further.
@@ -170,10 +175,7 @@ namespace pstore::exchange::import_ns {
 
     // If this fragment has a linked-definitions section then we need to patch the
     // addresses of the referenced definitions one we've imported everything.
-    if (std::find_if (dispatchers_begin, dispatchers_end,
-                      [] (repo::section_creation_dispatcher const & d) {
-                        return d.kind () == repo::section_kind::linked_definitions;
-                      }) != dispatchers_end) {
+    if (has_linked_definitions_) {
       ctxt->patches.emplace_back (new address_patch (ctxt->db, fext));
     }
     return this->pop (stack);

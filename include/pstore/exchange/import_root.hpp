@@ -33,7 +33,7 @@ namespace pstore::exchange::import_ns {
     explicit root (not_null<context *> ctxt);
 
     gsl::czstring name () const noexcept override;
-    std::error_code end_object (parse_stack * stack) noexcept override;
+    std::error_code end_object (parse_stack * stack) override;
 
   private:
     not_null<context *> ctxt_;

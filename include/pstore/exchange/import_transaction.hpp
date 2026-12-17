@@ -22,7 +22,7 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_TRANSACTION_HPP
 #define PSTORE_EXCHANGE_IMPORT_TRANSACTION_HPP
 
-#include <memory>
+#include <optional>
 
 #include "pstore/core/transaction.hpp"
 #include "pstore/exchange/import_compilation.hpp"
@@ -46,16 +46,17 @@ namespace pstore::exchange::import_ns {
     std::error_code begin_object (parse_stack * stack) override;
     std::error_code key (parse_stack * stack, std::u8string_view s) override;
     std::error_code end_object (parse_stack * stack) override;
-    void abandon (bool child_active) noexcept override;
 
   private:
     not_null<context *> ctxt_;
+    /// The open transaction. It is rolled back if this rule is destroyed before it is committed.
+    std::optional<transaction<transaction_lock>> transaction_;
   };
 
   // begin object
   // ~~~~~~~~~~~~
   inline std::error_code transaction_contents::begin_object (parse_stack * const) {
-    ctxt_->transaction = std::make_unique<transaction<transaction_lock>> (begin (*ctxt_->db));
+    transaction_.emplace (begin (*ctxt_->db));
     return {};
   }
 
@@ -63,8 +64,8 @@ namespace pstore::exchange::import_ns {
   // ~~~
   inline std::error_code transaction_contents::key (parse_stack * const stack,
                                                     std::u8string_view const s) {
-    transaction_base * const transaction = ctxt_->transaction.get ();
-    PSTORE_ASSERT (transaction != nullptr);
+    PSTORE_ASSERT (transaction_);
+    transaction_base * const transaction = &*transaction_;
     // TODO: check that "names" is the first key that we see.
     if (s == u8"names") {
       return this->push<strings_array> (this, stack, ctxt_, transaction, &ctxt_->names);
@@ -87,19 +88,11 @@ namespace pstore::exchange::import_ns {
   // end object
   // ~~~~~~~~~~
   inline std::error_code transaction_contents::end_object (parse_stack * const stack) {
-    if (auto const erc = ctxt_->apply_patches (ctxt_->transaction.get ())) {
+    if (auto const erc = ctxt_->apply_patches (&*transaction_)) {
       return erc;
     }
-    ctxt_->transaction->commit ();
-    ctxt_->transaction.reset ();
+    transaction_->commit ();
     return this->pop (stack);
-  }
-
-  // abandon
-  // ~~~~~~~
-  inline void transaction_contents::abandon (bool const) noexcept {
-    // The import failed: discard the transaction.
-    ctxt_->transaction.reset ();
   }
 
   /// A rule which parses the array of transactions.

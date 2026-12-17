@@ -51,41 +51,34 @@ namespace pstore::exchange::import_ns {
     }
 
     gsl::czstring name () const noexcept override { return "debug line section"; }
-    std::error_code end_object (parse_stack * stack) noexcept override;
+    std::error_code end_object (parse_stack * stack) override;
 
   private:
     generic_section_state<OutputIterator> state_;
-    digest_string header_digest_;
+    index::digest header_digest_;
   };
 
   template <typename OutputIterator>
-  std::error_code
-  debug_line_section<OutputIterator>::end_object (parse_stack * const stack) noexcept {
+  std::error_code debug_line_section<OutputIterator>::end_object (parse_stack * const stack) {
     // Copy the values that we need: the base class pops this rule if the object is complete.
     auto const state = state_;
-    auto const header_digest = header_digest_;
+    auto const digest = header_digest_;
     if (std::error_code const erc = generic_section_object::end_object (stack)) {
       return erc;
     }
-    return state.ctxt->call_noexcept ([&state, &header_digest] () -> std::error_code {
-      std::optional<index::digest> const digest = decode_digest (header_digest);
-      if (!digest) {
-        return error::bad_digest;
-      }
-      database const & db = *state.ctxt->db;
-      auto const index = index::get_index<trailer::indices::debug_line_header> (db);
-      auto const pos = index->find (db, *digest);
-      if (pos == index->end (db)) {
-        return error::debug_line_header_digest_not_found;
-      }
-      if (std::error_code const erc =
-            set_section_kind_and_alignment (state.content, state.kind, state.align)) {
-        return erc;
-      }
-      *state.out = std::make_unique<repo::debug_line_section_creation_dispatcher> (
-        *digest, pos->second, state.content.get ());
-      return {};
-    });
+    database const & db = *state.ctxt->db;
+    auto const index = index::get_index<trailer::indices::debug_line_header> (db);
+    auto const pos = index->find (db, digest);
+    if (pos == index->end (db)) {
+      return error::debug_line_header_digest_not_found;
+    }
+    if (std::error_code const erc =
+          set_section_kind_and_alignment (state.content, state.kind, state.align)) {
+      return erc;
+    }
+    *state.out = std::make_unique<repo::debug_line_section_creation_dispatcher> (
+      digest, pos->second, state.content.get ());
+    return {};
   }
 
 } // end namespace pstore::exchange::import_ns

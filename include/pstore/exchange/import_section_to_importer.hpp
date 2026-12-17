@@ -32,7 +32,7 @@ namespace pstore::exchange::import_ns {
   /// that we use to import that data. For example, the text section is represented by the
   /// generic_section type. We then use the import_generic_section class to import it.
   /// There are template specializations for each of the section content types in the
-  /// database except for linked_definitions_section, whose rule is constructed differently.
+  /// database except for linked_definitions, whose rule is constructed differently.
   template <typename Section, typename OutputIterator>
   struct section_to_importer {};
   template <typename Section, typename OutputIterator>

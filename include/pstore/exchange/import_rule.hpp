@@ -28,7 +28,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <ranges>
 #include <string_view>
 #include <type_traits>
@@ -40,6 +39,7 @@
 
 // pstore
 #include "pstore/exchange/import_context.hpp"
+#include "pstore/exchange/import_error.hpp"
 #include "pstore/support/uint128.hpp"
 
 namespace pstore::exchange::import_ns {
@@ -94,17 +94,37 @@ namespace pstore::exchange::import_ns {
   template <typename T, std::size_t Elements>
   using enum_rule = peejay::rules::enum_rule<json_policies, T, Elements>;
 
-  /// A digest written as a string of hexadecimal digits. It is held in an arrayvec<> so that a
-  /// rule can contain it.
-  using digest_string = peejay::arrayvec<char8_t, 32>;
-  /// The rule which parses a digest_string.
-  using digest_string_rule = peejay::rules::string_rule<json_policies, digest_string>;
+  /// A rule which parses a digest written as a string of hexadecimal digits.
+  class digest_rule final : public rule {
+  public:
+    using value_type = uint128;
 
-  /// \param s  A digest written as a string of hexadecimal digits.
-  /// \returns The digest or std::nullopt if \p s is not a valid digest.
-  inline std::optional<uint128> decode_digest (digest_string const & s) {
-    return uint128::from_hex_string (as_string_view (std::u8string_view{s.data (), s.size ()}));
-  }
+    explicit digest_rule (not_null<uint128 *> const digest) noexcept
+            : digest_{digest} {}
+
+    gsl::czstring name () const noexcept override { return "digest"; }
+    std::error_code string_value (parse_stack * const stack, std::u8string_view const s) override {
+      if (auto const digest = uint128::from_hex_string (as_string_view (s))) {
+        *digest_ = *digest;
+        return this->pop (stack);
+      }
+      return error::bad_digest;
+    }
+
+  private:
+    not_null<uint128 *> digest_;
+  };
+
+  /// A rule which parses an array, appending an element to \p Container for each of its members.
+  ///
+  /// \tparam Container  The container to which the elements are appended.
+  /// \tparam Element  The rule which parses each member of the array. It is constructed from a
+  ///   pointer to \p Draft.
+  /// \tparam Draft  The type into which each member is parsed and from which the element is then
+  ///   constructed. Needed if the container's value_type has no default constructor.
+  template <typename Container, typename Element, typename Draft = typename Container::value_type>
+  using array_rule =
+    peejay::rules::homogeneous_array_rule<json_policies, Container, Element, 0U, Draft>;
 
   //-MARK: importer
   /// An importer brings together the import context, the stack of rules which is driven by the
@@ -132,13 +152,12 @@ namespace pstore::exchange::import_ns {
     importer & operator= (importer &&) noexcept = delete;
 
     /// Parses a range of input. An exception thrown by one of the rules is propagated to the
-    /// caller.
+    /// caller, after which the importer must not be given more input.
     /// \param src  The range of UTF-8 code units to be parsed.
     /// \returns *this.
     template <typename Range>
     importer & input (Range && src) {
       parser_->input (std::forward<Range> (src));
-      ctxt_->rethrow_exception ();
       return *this;
     }
     /// Informs the parser that the input is complete. An exception thrown by one of the rules
@@ -146,7 +165,6 @@ namespace pstore::exchange::import_ns {
     /// \returns *this.
     importer & eof () {
       parser_->eof ();
-      ctxt_->rethrow_exception ();
       return *this;
     }
 
@@ -172,16 +190,13 @@ namespace pstore::exchange::import_ns {
 
     template <typename... Args>
     importer (std::true_type, not_null<context *> const ctxt, Args &&... args)
-            : ctxt_{ctxt}
-            , rules_{ctxt, std::forward<Args> (args)...}
+            : rules_{ctxt, std::forward<Args> (args)...}
             , parser_{make_parser (&rules_)} {}
     template <typename... Args>
-    importer (std::false_type, not_null<context *> const ctxt, Args &&... args)
-            : ctxt_{ctxt}
-            , rules_{std::forward<Args> (args)...}
+    importer (std::false_type, not_null<context *> const, Args &&... args)
+            : rules_{std::forward<Args> (args)...}
             , parser_{make_parser (&rules_)} {}
 
-    not_null<context *> ctxt_;
     rules_type rules_;
     /// The parser holds a buffer large enough for the longest string that json_policies allows
     /// (64KiB): too much for the stack.

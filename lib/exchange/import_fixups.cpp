@@ -20,33 +20,8 @@
 namespace pstore::exchange::import_ns {
 
   //-MARK:internal fixup
-  internal_fixup::internal_fixup (not_null<internal_fixups_target const *> const target)
-          : object_rule{{u8"section", &section_},
-                        {u8"type", &type_},
-                        {u8"offset", &offset_},
-                        {u8"addend", &addend_}}
-          , target_{*target} {}
-
   gsl::czstring internal_fixup::name () const noexcept {
     return "internal fixup";
-  }
-
-  std::error_code internal_fixup::end_object (parse_stack * const stack) noexcept {
-    // Copy the values that we need: the base class pops this rule if the object is complete.
-    auto const target = target_;
-    auto const section = section_;
-    auto const type = type_;
-    auto const offset = offset_;
-    auto const addend = addend_;
-    if (std::error_code const erc = object_rule::end_object (stack)) {
-      return erc;
-    }
-    // TODO: validate more values here.
-    return target.ctxt->call_noexcept ([&target, section, type, offset, addend] () -> std::error_code {
-      target.fixups->emplace_back (section, static_cast<repo::relocation_type> (type), offset,
-                                   addend);
-      return {};
-    });
   }
 
   //-MARK:external fixup
@@ -59,7 +34,7 @@ namespace pstore::exchange::import_ns {
     return "external fixup";
   }
 
-  std::error_code external_fixup::end_object (parse_stack * const stack) noexcept {
+  std::error_code external_fixup::end_object (parse_stack * const stack) {
     // Copy the values that we need: the base class pops this rule if the object is complete.
     auto const target = target_;
     auto const name_index = name_;
@@ -70,17 +45,15 @@ namespace pstore::exchange::import_ns {
     if (std::error_code const erc = object_rule::end_object (stack)) {
       return erc;
     }
-    return target.ctxt->call_noexcept ([&target, name_index, type, is_weak, offset, addend] () -> std::error_code {
-      auto const name = target.names->lookup (name_index);
-      if (!name) {
-        return name.get_error ();
-      }
-      // TODO: validate some values here.
-      target.fixups->emplace_back (*name, static_cast<repo::relocation_type> (type),
-                                   is_weak ? repo::binding::weak : repo::binding::strong, offset,
-                                   addend);
-      return {};
-    });
+    auto const name = target.names->lookup (name_index);
+    if (!name) {
+      return name.get_error ();
+    }
+    // TODO: validate some values here.
+    target.fixups->emplace_back (*name, static_cast<repo::relocation_type> (type),
+                                 is_weak ? repo::binding::weak : repo::binding::strong, offset,
+                                 addend);
+    return {};
   }
 
 } // end namespace pstore::exchange::import_ns

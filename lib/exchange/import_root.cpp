@@ -32,17 +32,15 @@ namespace pstore::exchange::import_ns {
 
   // end object
   // ~~~~~~~~~~
-  std::error_code root::end_object (parse_stack * const stack) noexcept {
+  std::error_code root::end_object (parse_stack * const stack) {
     // Copy the values that we need: the base class pops this rule if the object is complete.
     auto * const ctxt = ctxt_.get ();
     auto const id = id_;
     if (std::error_code const erc = object_rule::end_object (stack)) {
       return erc;
     }
-    return ctxt->call_noexcept ([ctxt, &id] () -> std::error_code {
-      ctxt->db->set_id (id);
-      return {};
-    });
+    ctxt->db->set_id (id);
+    return {};
   }
 
 } // end namespace pstore::exchange::import_ns
