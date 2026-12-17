@@ -21,6 +21,7 @@
 //===----------------------------------------------------------------------===//
 #include "pstore/exchange/import_fragment.hpp"
 
+#include <algorithm>
 #include <type_traits>
 
 namespace {
@@ -92,41 +93,36 @@ namespace pstore::exchange::import_ns {
   //*              |___/                                                   *
   //-MARK: fragment sections
   // (ctor)
-  // ~~~~~~
   fragment_sections::fragment_sections (not_null<context *> const ctxt,
                                         not_null<transaction_base *> const transaction,
                                         not_null<string_mapping const *> const names,
-                                        not_null<index::digest const *> const digest)
-          : rule (ctxt)
+                                        index::digest const & digest)
+          : ctxt_{ctxt}
           , transaction_{transaction}
           , names_{names}
           , digest_{digest}
-          , oit_{dispatchers_} {
+          , oit_{ctxt->fragment.dispatchers} {
     PSTORE_ASSERT (&transaction->db () == ctxt->db);
+    ctxt->fragment.clear ();
   }
 
-  // name
-  // ~~~~
   gsl::czstring fragment_sections::name () const noexcept {
     return "fragment sections";
   }
 
-  // key
-  // ~~~
-  std::error_code fragment_sections::key (std::u8string_view s) {
-    using repo::section_kind;
+  std::error_code fragment_sections::begin_object (parse_stack * const) {
+    return {};
+  }
 
-#define X(a) {u8"" #a, section_kind::a},
-    static std::unordered_map<std::u8string_view, section_kind> const map{
-      PSTORE_MCREPO_SECTION_KINDS};
-#undef X
-    auto const pos = map.find (s);
-    if (pos == map.end ()) {
+  std::error_code fragment_sections::key (parse_stack * const stack, std::u8string_view const s) {
+    using repo::section_kind;
+    auto const pos = std::ranges::find (section_kinds, s, [] (auto const & v) { return v.first; });
+    if (pos == std::ranges::end (section_kinds)) {
       return error::unknown_section_name;
     }
 
 #define X(a)                                                                                       \
-  case section_kind::a: return this->create_section_importer<section_kind::a> ();
+  case section_kind::a: return this->create_section_importer<section_kind::a> (stack);
     switch (pos->second) {
       PSTORE_MCREPO_SECTION_KINDS
     case section_kind::last: PSTORE_ASSERT (false && "Illegal section kind"); // unreachable
@@ -135,8 +131,6 @@ namespace pstore::exchange::import_ns {
     return error::unknown_section_name;
   }
 
-  // check fragment
-  // ~~~~~~~~~~~~~~
   std::error_code fragment_sections::check_fragment (repo::fragment const & f) {
     std::error_code error;
     for (auto it = f.begin (), end = f.end (); it != end && !error; ++it) {
@@ -156,14 +150,13 @@ namespace pstore::exchange::import_ns {
     return error;
   }
 
-  // end object
-  // ~~~~~~~~~~
-  std::error_code fragment_sections::end_object () {
-    context * const ctxt = this->get_context ();
+  std::error_code fragment_sections::end_object (parse_stack * const stack) {
+    context * const ctxt = ctxt_;
     PSTORE_ASSERT (ctxt->db == &transaction_->db ());
 
-    auto const dispatchers_begin = make_pointee_adaptor (dispatchers_.begin ());
-    auto const dispatchers_end = make_pointee_adaptor (dispatchers_.end ());
+    auto & dispatchers = ctxt->fragment.dispatchers;
+    auto const dispatchers_begin = make_pointee_adaptor (dispatchers.begin ());
+    auto const dispatchers_end = make_pointee_adaptor (dispatchers.end ());
     auto const fext = repo::fragment::alloc (*transaction_, dispatchers_begin, dispatchers_end);
 
     // Check that the fragment is legal before we go further.
@@ -173,7 +166,7 @@ namespace pstore::exchange::import_ns {
     }
     auto const fragment_index =
       index::get_index<trailer::indices::fragment> (*ctxt->db, true /* create */);
-    fragment_index->insert (*transaction_, std::make_pair (*digest_, fext));
+    fragment_index->insert (*transaction_, std::make_pair (digest_, fext));
 
     // If this fragment has a linked-definitions section then we need to patch the
     // addresses of the referenced definitions one we've imported everything.
@@ -183,48 +176,36 @@ namespace pstore::exchange::import_ns {
                       }) != dispatchers_end) {
       ctxt->patches.emplace_back (new address_patch (ctxt->db, fext));
     }
-    return pop ();
+    return this->pop (stack);
   }
 
 
-  //*   __                             _     _         _          *
-  //*  / _|_ _ __ _ __ _ _ __  ___ _ _| |_  (_)_ _  __| |_____ __ *
-  //* |  _| '_/ _` / _` | '  \/ -_) ' \  _| | | ' \/ _` / -_) \ / *
-  //* |_| |_| \__,_\__, |_|_|_\___|_||_\__| |_|_||_\__,_\___/_\_\ *
-  //*              |___/                                          *
   //-MARK: fragment index
   // (ctor)
-  // ~~~~~~
   fragment_index::fragment_index (not_null<context *> const ctxt,
                                   not_null<transaction_base *> const transaction,
-                                  not_null<string_mapping const *> const names)
-          : rule (ctxt)
+                                  not_null<string_mapping const *> const names) noexcept
+          : ctxt_{ctxt}
           , transaction_{transaction}
-          , names_{names} {
-    sections_.reserve (
-      static_cast<std::underlying_type_t<repo::section_kind>> (repo::section_kind::last));
-  }
+          , names_{names} {}
 
-  // name
-  // ~~~~
   gsl::czstring fragment_index::name () const noexcept {
     return "fragment index";
   }
 
-  // key
-  // ~~~
-  std::error_code fragment_index::key (std::u8string_view s) {
+  std::error_code fragment_index::begin_object (parse_stack * const) {
+    return {};
+  }
+
+  std::error_code fragment_index::key (parse_stack * const stack, std::u8string_view const s) {
     if (std::optional<index::digest> const digest = uint128::from_hex_string (as_string_view (s))) {
-      digest_ = *digest;
-      return push_object_rule<fragment_sections> (this, transaction_, names_, &digest_);
+      return this->push<fragment_sections> (this, stack, ctxt_, transaction_, names_, *digest);
     }
     return error::bad_digest;
   }
 
-  // end object
-  // ~~~~~~~~~~
-  std::error_code fragment_index::end_object () {
-    return pop ();
+  std::error_code fragment_index::end_object (parse_stack * const stack) {
+    return this->pop (stack);
   }
 
 } // end namespace pstore::exchange::import_ns

@@ -19,78 +19,54 @@
 #define PSTORE_EXCHANGE_IMPORT_FIXUPS_HPP
 
 // standard library
-#include <bitset>
+#include <array>
+#include <cstdint>
+#include <string_view>
+#include <utility>
+#include <vector>
 
-// 3rd party
-#include "peejay/json.hpp"
-
-// pstore
+#include "pstore/exchange/import_non_terminals.hpp"
 #include "pstore/exchange/import_strings.hpp"
-#include "pstore/exchange/import_terminals.hpp"
 #include "pstore/mcrepo/generic_section.hpp"
 
 namespace pstore::exchange::import_ns {
-  namespace details {
 
-    //*             _   _                                 *
-    //*  ___ ___ __| |_(_)___ _ _    _ _  __ _ _ __  ___  *
-    //* (_-</ -_) _|  _| / _ \ ' \  | ' \/ _` | '  \/ -_) *
-    //* /__/\___\__|\__|_\___/_||_| |_||_\__,_|_|_|_\___| *
-    //*                                                   *
-    //-MARK: section name
-    class section_name final : public rule {
-    public:
-      section_name (not_null<context *> const ctxt,
-                    not_null<pstore::repo::section_kind *> const section)
-              : rule (ctxt)
-              , section_{section} {}
-      section_name (section_name const &) = delete;
-      section_name (section_name &&) noexcept = delete;
+  //-MARK: section kind
+  /// The name of each section kind and the corresponding value.
+#define X(a) std::pair<std::u8string_view, repo::section_kind>{u8"" #a, repo::section_kind::a},
+  inline constexpr std::array section_kinds{PSTORE_MCREPO_SECTION_KINDS};
+#undef X
+  static_assert (section_kinds.size () == repo::num_section_kinds);
 
-      ~section_name () noexcept override = default;
-
-      section_name & operator= (section_name const &) = delete;
-      section_name & operator= (section_name &&) noexcept = delete;
-
-      gsl::czstring name () const noexcept override { return "section name"; }
-      std::error_code string_value (std::u8string_view s) override;
-
-    private:
-      not_null<repo::section_kind *> const section_;
-    };
-
-  } // end namespace details
-
-
-  //*  _     _                     _    __ _                *
-  //* (_)_ _| |_ ___ _ _ _ _  __ _| |  / _(_)_ ___  _ _ __  *
-  //* | | ' \  _/ -_) '_| ' \/ _` | | |  _| \ \ / || | '_ \ *
-  //* |_|_||_\__\___|_| |_||_\__,_|_| |_| |_/_\_\\_,_| .__/ *
-  //*                                                |_|    *
-  //-MARK:internal fixup
-  class internal_fixup final : public rule {
+  /// A rule which parses the name of a section kind.
+  class section_kind_rule final
+          : public enum_rule<repo::section_kind, section_kinds.size ()> {
   public:
-    using fixups_pointer = not_null<std::vector<repo::internal_fixup> *>;
+    explicit section_kind_rule (not_null<repo::section_kind *> const kind)
+            : enum_rule{kind, section_kinds} {}
+    gsl::czstring name () const noexcept override { return "section kind"; }
+  };
 
-    internal_fixup (not_null<context *> ctxt, not_null<string_mapping const *> names,
-                    fixups_pointer fixups);
-    internal_fixup (internal_fixup const &) = delete;
-    internal_fixup (internal_fixup &&) noexcept = delete;
 
-    ~internal_fixup () noexcept override = default;
+  //-MARK:internal fixup
+  /// The destination of the internal fixups of a section.
+  struct internal_fixups_target {
+    not_null<context *> ctxt;
+    not_null<std::vector<repo::internal_fixup> *> fixups;
+  };
 
-    internal_fixup & operator= (internal_fixup const &) = delete;
-    internal_fixup & operator= (internal_fixup &&) noexcept = delete;
+  /// A rule which parses an internal fixup and appends it to a section's internal fixups.
+  class internal_fixup final : public object_rule<4, 0, section_kind_rule> {
+  public:
+    using value_type = internal_fixups_target;
+
+    explicit internal_fixup (not_null<internal_fixups_target const *> target);
 
     gsl::czstring name () const noexcept override;
-    std::error_code key (std::u8string_view k) override;
-    std::error_code end_object () override;
+    std::error_code end_object (parse_stack * stack) noexcept override;
 
   private:
-    enum { section, type, offset, addend };
-    std::bitset<addend + 1> seen_;
-
-    fixups_pointer const fixups_;
+    internal_fixups_target target_;
 
     repo::section_kind section_ = repo::section_kind::last;
     std::uint64_t type_ = 0;
@@ -98,79 +74,43 @@ namespace pstore::exchange::import_ns {
     std::int64_t addend_ = 0;
   };
 
+  /// A rule which parses an array of internal fixups.
+  using internal_fixups_rule = array_of<internal_fixup, internal_fixups_target>;
 
-  //*          _                     _    __ _                *
-  //*  _____ _| |_ ___ _ _ _ _  __ _| |  / _(_)_ ___  _ _ __  *
-  //* / -_) \ /  _/ -_) '_| ' \/ _` | | |  _| \ \ / || | '_ \ *
-  //* \___/_\_\\__\___|_| |_||_\__,_|_| |_| |_/_\_\\_,_| .__/ *
-  //*                                                  |_|    *
+
   //-MARK:external fixup
-  class external_fixup final : public rule {
+  /// The destination of the external fixups of a section.
+  struct external_fixups_target {
+    not_null<context *> ctxt;
+    /// Maps from the name indices in the input to their addresses in the store.
+    not_null<string_mapping const *> names;
+    not_null<std::vector<repo::external_fixup> *> fixups;
+  };
+
+  /// A rule which parses an external fixup and appends it to a section's external fixups.
+  class external_fixup final : public object_rule<3, 2> {
   public:
-    using fixups_pointer = not_null<std::vector<repo::external_fixup> *>;
+    using value_type = external_fixups_target;
 
-    external_fixup (not_null<context *> ctxt, not_null<string_mapping const *> names,
-                    fixups_pointer fixups);
-    external_fixup (external_fixup const &) = delete;
-    external_fixup (external_fixup &&) noexcept = delete;
-
-    ~external_fixup () noexcept override = default;
-
-    external_fixup & operator= (external_fixup const &) = delete;
-    external_fixup & operator= (external_fixup &&) noexcept = delete;
+    explicit external_fixup (not_null<external_fixups_target const *> target);
 
     gsl::czstring name () const noexcept override;
-    std::error_code key (std::u8string_view k) override;
-    std::error_code end_object () override;
+    std::error_code end_object (parse_stack * stack) noexcept override;
 
   private:
-    enum { name_index, type, is_weak, offset, addend };
-    std::bitset<addend + 1> seen_;
-    not_null<string_mapping const *> names_;
-    fixups_pointer const fixups_;
+    external_fixups_target target_;
 
     std::uint64_t name_ = 0;
     std::uint64_t type_ = 0;
+    /// Defaults to false if not present in the input.
     bool is_weak_ = false;
     std::uint64_t offset_ = 0;
+    /// Defaults to 0 if not present in the input.
     std::int64_t addend_ = 0;
   };
 
-  //*   __ _                        _     _        _    *
-  //*  / _(_)_ ___  _ _ __ ___  ___| |__ (_)___ __| |_  *
-  //* |  _| \ \ / || | '_ (_-< / _ \ '_ \| / -_) _|  _| *
-  //* |_| |_/_\_\\_,_| .__/__/ \___/_.__// \___\__|\__| *
-  //*                |_|               |__/             *
-  //-MARK: fixups object
-  template <typename Next, typename Fixup>
-  class fixups_object final : public rule {
-  public:
-    using fixups_pointer = not_null<std::vector<Fixup> *>;
-
-    fixups_object (not_null<context *> const ctxt, not_null<string_mapping const *> const names,
-                   fixups_pointer const fixups)
-            : rule (ctxt)
-            , names_{names}
-            , fixups_{fixups} {}
-    fixups_object (fixups_object const &) = delete;
-    fixups_object (fixups_object &&) noexcept = delete;
-
-    ~fixups_object () noexcept override = default;
-
-    fixups_object & operator= (fixups_object const &) = delete;
-    fixups_object & operator= (fixups_object &&) noexcept = delete;
-
-    gsl::czstring name () const noexcept override { return "fixups object"; }
-    std::error_code begin_object () override { return this->push<Next> (names_, fixups_); }
-    std::error_code end_array () override { return pop (); }
-
-  private:
-    not_null<string_mapping const *> const names_;
-    fixups_pointer const fixups_;
-  };
-
-  using ifixups_object = fixups_object<internal_fixup, repo::internal_fixup>;
-  using xfixups_object = fixups_object<external_fixup, repo::external_fixup>;
+  /// A rule which parses an array of external fixups.
+  using external_fixups_rule = array_of<external_fixup, external_fixups_target>;
 
 } // end namespace pstore::exchange::import_ns
 

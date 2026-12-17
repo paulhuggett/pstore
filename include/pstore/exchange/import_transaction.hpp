@@ -22,6 +22,9 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_TRANSACTION_HPP
 #define PSTORE_EXCHANGE_IMPORT_TRANSACTION_HPP
 
+#include <memory>
+
+#include "pstore/core/transaction.hpp"
 #include "pstore/exchange/import_compilation.hpp"
 #include "pstore/exchange/import_debug_line_header.hpp"
 #include "pstore/exchange/import_fragment.hpp"
@@ -29,160 +32,78 @@
 
 namespace pstore::exchange::import_ns {
 
-  template <typename TransactionLock>
+  /// A rule which parses a transaction. The transaction is opened at the start of the object and
+  /// committed at its end.
   class transaction_contents final : public rule {
   public:
-    transaction_contents (not_null<context *> const ctxt, not_null<string_mapping *> const names,
-                          not_null<string_mapping *> const paths)
-            : rule (ctxt)
-            , transaction_{begin (*ctxt->db)}
-            , names_{names}
-            , paths_{paths} {}
-    transaction_contents (transaction_contents const &) = delete;
-    transaction_contents (transaction_contents &&) noexcept = delete;
+    using value_type = context;
+    using children = rule_list<strings_array, debug_line_index, fragment_index, compilations_index>;
 
-    ~transaction_contents () noexcept override = default;
+    explicit transaction_contents (not_null<context *> const ctxt) noexcept
+            : ctxt_{ctxt} {}
 
-    transaction_contents & operator= (transaction_contents const &) = delete;
-    transaction_contents & operator= (transaction_contents &&) noexcept = delete;
+    gsl::czstring name () const noexcept override { return "transaction contents"; }
+    std::error_code begin_object (parse_stack * stack) override;
+    std::error_code key (parse_stack * stack, std::u8string_view s) override;
+    std::error_code end_object (parse_stack * stack) override;
+    void abandon (bool child_active) noexcept override;
 
   private:
-    std::error_code key (std::u8string_view s) override;
-    std::error_code end_object () override;
-    gsl::czstring name () const noexcept override;
-
-    std::error_code apply_patches ();
-
-    transaction<TransactionLock> transaction_;
-    not_null<string_mapping *> names_;
-    not_null<string_mapping *> paths_;
+    not_null<context *> ctxt_;
   };
 
-  // name
-  // ~~~~
-  template <typename TransactionLock>
-  gsl::czstring transaction_contents<TransactionLock>::name () const noexcept {
-    return "transaction contents";
+  // begin object
+  // ~~~~~~~~~~~~
+  inline std::error_code transaction_contents::begin_object (parse_stack * const) {
+    ctxt_->transaction = std::make_unique<transaction<transaction_lock>> (begin (*ctxt_->db));
+    return {};
   }
 
   // key
   // ~~~
-  template <typename TransactionLock>
-  std::error_code transaction_contents<TransactionLock>::key (std::u8string_view s) {
+  inline std::error_code transaction_contents::key (parse_stack * const stack,
+                                                    std::u8string_view const s) {
+    transaction_base * const transaction = ctxt_->transaction.get ();
+    PSTORE_ASSERT (transaction != nullptr);
     // TODO: check that "names" is the first key that we see.
     if (s == u8"names") {
-      return push_array_rule<strings_array_members> (this, &transaction_, names_);
+      return this->push<strings_array> (this, stack, ctxt_, transaction, &ctxt_->names);
     }
     if (s == u8"paths") {
-      return push_array_rule<strings_array_members> (this, &transaction_, paths_);
+      return this->push<strings_array> (this, stack, ctxt_, transaction, &ctxt_->paths);
     }
     if (s == u8"debugline") {
-      return push_object_rule<debug_line_index> (this, &transaction_);
+      return this->push<debug_line_index> (this, stack, ctxt_, transaction);
     }
     if (s == u8"fragments") {
-      return push_object_rule<fragment_index> (this, &transaction_, names_.get ());
+      return this->push<fragment_index> (this, stack, ctxt_, transaction, &ctxt_->names);
     }
     if (s == u8"compilations") {
-      return push_object_rule<compilations_index> (this, &transaction_, names_.get ());
+      return this->push<compilations_index> (this, stack, ctxt_, transaction, &ctxt_->names);
     }
     return error::unknown_transaction_object_key;
   }
 
   // end object
   // ~~~~~~~~~~
-  template <typename TransactionLock>
-  std::error_code transaction_contents<TransactionLock>::end_object () {
-    if (auto const erc = this->apply_patches ()) {
+  inline std::error_code transaction_contents::end_object (parse_stack * const stack) {
+    if (auto const erc = ctxt_->apply_patches (ctxt_->transaction.get ())) {
       return erc;
     }
-    transaction_.commit ();
-    return pop ();
+    ctxt_->transaction->commit ();
+    ctxt_->transaction.reset ();
+    return this->pop (stack);
   }
 
-  // apply patches
-  // ~~~~~~~~~~~~~
-  template <typename TransactionLock>
-  std::error_code transaction_contents<TransactionLock>::apply_patches () {
-    return this->get_context ()->apply_patches (&transaction_);
+  // abandon
+  // ~~~~~~~
+  inline void transaction_contents::abandon (bool const) noexcept {
+    // The import failed: discard the transaction.
+    ctxt_->transaction.reset ();
   }
 
-
-  template <typename TransactionLock>
-  class transaction_object final : public rule {
-  public:
-    transaction_object (not_null<context *> const ctxt, not_null<string_mapping *> const names,
-                        not_null<string_mapping *> const paths)
-            : rule (ctxt)
-            , names_{names}
-            , paths_{paths} {}
-    transaction_object (transaction_object const &) = delete;
-    transaction_object (transaction_object &&) noexcept = delete;
-
-    ~transaction_object () noexcept override = default;
-
-    transaction_object & operator= (transaction_object const &) = delete;
-    transaction_object & operator= (transaction_object &&) noexcept = delete;
-
-    pstore::gsl::czstring name () const noexcept override { return "transaction object"; }
-    std::error_code begin_object () override {
-      return push<transaction_contents<TransactionLock>> (names_, paths_);
-    }
-    std::error_code end_array () override { return pop (); }
-
-  private:
-    not_null<string_mapping *> const names_;
-    not_null<string_mapping *> const paths_;
-  };
-
-  //*  _                             _   _                                    *
-  //* | |_ _ _ __ _ _ _  ___ __ _ __| |_(_)___ _ _    __ _ _ _ _ _ __ _ _  _  *
-  //* |  _| '_/ _` | ' \(_-</ _` / _|  _| / _ \ ' \  / _` | '_| '_/ _` | || | *
-  //*  \__|_| \__,_|_||_/__/\__,_\__|\__|_\___/_||_| \__,_|_| |_| \__,_|\_, | *
-  //*                                                                   |__/  *
-  template <typename TransactionLock>
-  class transaction_array final : public rule {
-  public:
-    transaction_array (not_null<context *> ctxt, not_null<string_mapping *> names,
-                       not_null<string_mapping *> paths);
-    transaction_array (transaction_array const &) = delete;
-    transaction_array (transaction_array &&) noexcept = delete;
-
-    ~transaction_array () noexcept override = default;
-
-    transaction_array & operator= (transaction_array const &) = delete;
-    transaction_array & operator= (transaction_array &&) noexcept = delete;
-
-    gsl::czstring name () const noexcept override;
-    std::error_code begin_array () override;
-
-  private:
-    not_null<string_mapping *> const names_;
-    not_null<string_mapping *> const paths_;
-  };
-
-  // (ctor)
-  // ~~~~~~
-  template <typename TransactionLock>
-  transaction_array<TransactionLock>::transaction_array (not_null<context *> ctxt,
-                                                         not_null<string_mapping *> const names,
-                                                         not_null<string_mapping *> const paths)
-          : rule (ctxt)
-          , names_{names}
-          , paths_{paths} {}
-
-  // name
-  // ~~~~
-  template <typename TransactionLock>
-  gsl::czstring transaction_array<TransactionLock>::name () const noexcept {
-    return "transaction array";
-  }
-
-  // begin array
-  // ~~~~~~~~~~~
-  template <typename TransactionLock>
-  std::error_code transaction_array<TransactionLock>::begin_array () {
-    return this->replace_top<transaction_object<TransactionLock>> (names_, paths_);
-  }
+  /// A rule which parses the array of transactions.
+  using transactions_rule = array_of<transaction_contents, context>;
 
 } // end namespace pstore::exchange::import_ns
 

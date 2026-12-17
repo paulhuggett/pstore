@@ -21,22 +21,19 @@
 
 namespace pstore::exchange::import_ns {
 
+  /// A rule which parses a UUID written as a string.
   class uuid_rule final : public rule {
   public:
-    uuid_rule (not_null<context *> ctxt, not_null<uuid *> v) noexcept;
-    uuid_rule (uuid_rule const &) = delete;
-    uuid_rule (uuid_rule &&) = delete;
+    using value_type = uuid;
 
-    ~uuid_rule () noexcept override = default;
+    explicit uuid_rule (not_null<uuid *> const v) noexcept
+            : v_{v} {}
 
-    uuid_rule & operator= (uuid_rule const &) = delete;
-    uuid_rule & operator= (uuid_rule &&) = delete;
-
-    std::error_code string_value (std::u8string_view v) override;
+    std::error_code string_value (parse_stack * stack, std::u8string_view v) override;
     gsl::czstring name () const noexcept override;
 
   private:
-    not_null<uuid *> const v_;
+    not_null<uuid *> v_;
   };
 
 } // end namespace pstore::exchange::import_ns

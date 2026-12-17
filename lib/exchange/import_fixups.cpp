@@ -19,147 +19,68 @@
 
 namespace pstore::exchange::import_ns {
 
-  namespace details {
-
-    // string value
-    // ~~~~~~~~~~~~
-    std::error_code section_name::string_value (std::u8string_view s) {
-      // TODO: this map appears both here and in the fragment code.
-#define X(a) {u8"" #a, pstore::repo::section_kind::a},
-      static std::unordered_map<std::u8string_view, repo::section_kind> map = {
-        PSTORE_MCREPO_SECTION_KINDS};
-#undef X
-      auto const pos = map.find (s);
-      if (pos == map.end ()) {
-        return error::unknown_section_name;
-      }
-      *section_ = pos->second;
-      return pop ();
-    }
-
-  } // end namespace details
-
-  //*  _     _                     _    __ _                *
-  //* (_)_ _| |_ ___ _ _ _ _  __ _| |  / _(_)_ ___  _ _ __  *
-  //* | | ' \  _/ -_) '_| ' \/ _` | | |  _| \ \ / || | '_ \ *
-  //* |_|_||_\__\___|_| |_||_\__,_|_| |_| |_/_\_\\_,_| .__/ *
-  //*                                                |_|    *
   //-MARK:internal fixup
-  // (ctor)
-  // ~~~~~~
-  internal_fixup::internal_fixup (not_null<context *> const ctxt,
-                                  not_null<string_mapping const *> const /*names*/,
-                                  fixups_pointer const fixups)
-          : rule (ctxt)
-          , fixups_{fixups} {}
+  internal_fixup::internal_fixup (not_null<internal_fixups_target const *> const target)
+          : object_rule{{u8"section", &section_},
+                        {u8"type", &type_},
+                        {u8"offset", &offset_},
+                        {u8"addend", &addend_}}
+          , target_{*target} {}
 
-  // name
-  // ~~~~
   gsl::czstring internal_fixup::name () const noexcept {
     return "internal fixup";
   }
 
-  // key
-  // ~~~
-  std::error_code internal_fixup::key (std::u8string_view k) {
-    if (k == u8"section") {
-      seen_[section] = true;
-      return this->push<details::section_name> (&section_);
-    }
-    if (k == u8"type") {
-      seen_[type] = true;
-      return this->push<uinteger_rule> (&type_);
-    }
-    if (k == u8"offset") {
-      seen_[offset] = true;
-      return this->push<uinteger_rule> (&offset_);
-    }
-    if (k == u8"addend") {
-      seen_[addend] = true;
-      return this->push<integer_rule> (&addend_);
-    }
-    return error::unrecognized_ifixup_key;
-  }
-
-  // end object
-  // ~~~~~~~~~~
-  std::error_code internal_fixup::end_object () {
-    if (!seen_.all ()) {
-      return error::ifixup_object_was_incomplete;
+  std::error_code internal_fixup::end_object (parse_stack * const stack) noexcept {
+    // Copy the values that we need: the base class pops this rule if the object is complete.
+    auto const target = target_;
+    auto const section = section_;
+    auto const type = type_;
+    auto const offset = offset_;
+    auto const addend = addend_;
+    if (std::error_code const erc = object_rule::end_object (stack)) {
+      return erc;
     }
     // TODO: validate more values here.
-    fixups_->emplace_back (section_, static_cast<pstore::repo::relocation_type> (type_), offset_,
-                           addend_);
-    return pop ();
+    return target.ctxt->call_noexcept ([&target, section, type, offset, addend] () -> std::error_code {
+      target.fixups->emplace_back (section, static_cast<repo::relocation_type> (type), offset,
+                                   addend);
+      return {};
+    });
   }
 
-  //*          _                     _    __ _                *
-  //*  _____ _| |_ ___ _ _ _ _  __ _| |  / _(_)_ ___  _ _ __  *
-  //* / -_) \ /  _/ -_) '_| ' \/ _` | | |  _| \ \ / || | '_ \ *
-  //* \___/_\_\\__\___|_| |_||_\__,_|_| |_| |_/_\_\\_,_| .__/ *
-  //*                                                  |_|    *
   //-MARK:external fixup
-  // (ctor)
-  // ~~~~~~
-  external_fixup::external_fixup (not_null<context *> const ctxt,
-                                  not_null<string_mapping const *> const names,
-                                  fixups_pointer const fixups)
-          : rule (ctxt)
-          , names_{names}
-          , fixups_{fixups} {
-    seen_[is_weak] = true; // 'is_weak' defaults to false if not present in the input.
-    seen_[addend] = true;  // 'addend' defaults to 0 if not present in the input.
-  }
+  external_fixup::external_fixup (not_null<external_fixups_target const *> const target)
+          : object_rule{{{u8"name", &name_}, {u8"type", &type_}, {u8"offset", &offset_}},
+                        {{u8"is_weak", &is_weak_}, {u8"addend", &addend_}}}
+          , target_{*target} {}
 
-  // name
-  // ~~~~~
   gsl::czstring external_fixup::name () const noexcept {
     return "external fixup";
   }
 
-  // key
-  // ~~~
-  std::error_code external_fixup::key (std::u8string_view k) {
-    if (k == u8"name") {
-      seen_[name_index] = true;
-      return this->push<uinteger_rule> (&name_);
+  std::error_code external_fixup::end_object (parse_stack * const stack) noexcept {
+    // Copy the values that we need: the base class pops this rule if the object is complete.
+    auto const target = target_;
+    auto const name_index = name_;
+    auto const type = type_;
+    auto const is_weak = is_weak_;
+    auto const offset = offset_;
+    auto const addend = addend_;
+    if (std::error_code const erc = object_rule::end_object (stack)) {
+      return erc;
     }
-    if (k == u8"type") {
-      seen_[type] = true;
-      return this->push<uinteger_rule> (&type_);
-    }
-    if (k == u8"is_weak") {
-      seen_[is_weak] = true;
-      return this->push<bool_rule> (&is_weak_);
-    }
-    if (k == u8"offset") {
-      seen_[offset] = true;
-      return this->push<uinteger_rule> (&offset_);
-    }
-    if (k == u8"addend") {
-      seen_[addend] = true;
-      return this->push<integer_rule> (&addend_);
-    }
-    return error::unrecognized_xfixup_key;
-  }
-
-  // end object
-  // ~~~~~~~~~~
-  std::error_code external_fixup::end_object () {
-    if (!seen_.all ()) {
-      return error::xfixup_object_was_incomplete;
-    }
-
-    auto name = names_->lookup (name_);
-    if (!name) {
-      return name.get_error ();
-    }
-
-    // TODO: validate some values here.
-    fixups_->emplace_back (*name, static_cast<repo::relocation_type> (type_),
-                           is_weak_ ? repo::binding::weak : repo::binding::strong, offset_,
-                           addend_);
-    return pop ();
+    return target.ctxt->call_noexcept ([&target, name_index, type, is_weak, offset, addend] () -> std::error_code {
+      auto const name = target.names->lookup (name_index);
+      if (!name) {
+        return name.get_error ();
+      }
+      // TODO: validate some values here.
+      target.fixups->emplace_back (*name, static_cast<repo::relocation_type> (type),
+                                   is_weak ? repo::binding::weak : repo::binding::strong, offset,
+                                   addend);
+      return {};
+    });
   }
 
 } // end namespace pstore::exchange::import_ns

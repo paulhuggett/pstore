@@ -22,29 +22,29 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_STRINGS_ARRAY_HPP
 #define PSTORE_EXCHANGE_IMPORT_STRINGS_ARRAY_HPP
 
+#include "pstore/exchange/import_rule.hpp"
 #include "pstore/exchange/import_strings.hpp"
 
 namespace pstore::exchange::import_ns {
 
-  class strings_array_members final : public rule {
+  /// A rule which parses an array of strings, adding each of them to a string_mapping.
+  class strings_array final : public rule {
   public:
-    strings_array_members (not_null<context *> ctxt, not_null<transaction_base *> transaction,
-                           not_null<string_mapping *> strings);
-    strings_array_members (strings_array_members const &) = delete;
-    strings_array_members (strings_array_members &&) noexcept = delete;
+    using value_type = string_mapping;
 
-    ~strings_array_members () noexcept override = default;
+    strings_array (not_null<context *> ctxt, not_null<transaction_base *> transaction,
+                   not_null<string_mapping *> strings) noexcept;
 
-    strings_array_members & operator= (strings_array_members const &) = delete;
-    strings_array_members & operator= (strings_array_members &&) noexcept = delete;
+    gsl::czstring name () const noexcept override;
+    std::error_code begin_array (parse_stack * stack) override;
+    std::error_code string_value (parse_stack * stack, std::u8string_view str) override;
+    std::error_code end_array (parse_stack * stack) override;
 
   private:
-    std::error_code string_value (std::u8string_view str) override;
-    std::error_code end_array () override;
-    gsl::czstring name () const noexcept override;
-
-    not_null<transaction_base *> const transaction_;
-    not_null<string_mapping *> const strings_;
+    not_null<transaction_base *> transaction_;
+    not_null<string_mapping *> strings_;
+    /// True once the array has started: a nested array is an error.
+    bool started_ = false;
   };
 
 } // end namespace pstore::exchange::import_ns

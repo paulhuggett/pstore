@@ -22,106 +22,67 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_BSS_SECTION_HPP
 #define PSTORE_EXCHANGE_IMPORT_BSS_SECTION_HPP
 
-#include <bitset>
+#include <memory>
 
-#include "pstore/exchange/import_strings.hpp"
-#include "pstore/exchange/import_terminals.hpp"
+#include "pstore/exchange/import_generic_section.hpp"
 #include "pstore/mcrepo/bss_section.hpp"
 
 namespace pstore::exchange::import_ns {
 
+  /// A rule which parses a section whose contents are represented by repo::bss_section.
+  ///
+  /// \tparam OutputIterator  An output iterator to which the creation dispatcher for the new
+  ///   section is written.
   template <typename OutputIterator>
-  class bss_section : public rule {
+  class bss_section final : public object_rule<1, 1> {
   public:
+    using value_type = repo::section_content;
+
     bss_section (not_null<context *> const ctxt, repo::section_kind const kind,
                  not_null<string_mapping const *> const /*names*/,
                  not_null<repo::section_content *> const content,
-                 not_null<OutputIterator *> const out) noexcept
-            : rule (ctxt)
+                 not_null<OutputIterator *> const out)
+            : object_rule{{{u8"size", &size_}}, {{u8"align", &align_}}}
+            , ctxt_{ctxt}
             , kind_{kind}
             , content_{content}
             , out_{out} {}
 
-    bss_section (bss_section const &) = delete;
-    bss_section (bss_section &&) = delete;
-
-    ~bss_section () noexcept override = default;
-
-    bss_section & operator= (bss_section const &) = delete;
-    bss_section & operator= (bss_section &&) = delete;
-
-    std::error_code key (std::u8string_view k) override;
-    std::error_code end_object () override;
-
     gsl::czstring name () const noexcept override { return "bss section"; }
+    std::error_code end_object (parse_stack * stack) noexcept override;
 
   private:
-    error_or<repo::section_content *> content_object ();
-
-    repo::section_kind const kind_;
-    not_null<repo::section_content *> const content_;
-    not_null<OutputIterator *> const out_;
-
-    enum { align, size };
-    std::bitset<size + 1> seen_;
+    not_null<context *> ctxt_;
+    repo::section_kind kind_;
+    not_null<repo::section_content *> content_;
+    not_null<OutputIterator *> out_;
 
     std::uint64_t size_ = 0U;
+    /// The 'align' key may be omitted if the alignment is 1.
     std::uint64_t align_ = 1U;
   };
 
-  // key
-  // ~~~
   template <typename OutputIterator>
-  std::error_code bss_section<OutputIterator>::key (std::u8string_view k) {
-    if (k == u8"align") {
-      seen_[align] = true; // integer
-      return this->push<uinteger_rule> (&align_);
+  std::error_code bss_section<OutputIterator>::end_object (parse_stack * const stack) noexcept {
+    // Copy the values that we need: the base class pops this rule if the object is complete.
+    auto * const ctxt = ctxt_.get ();
+    auto const kind = kind_;
+    auto * const content = content_.get ();
+    auto * const out = out_.get ();
+    auto const size = size_;
+    auto const align = align_;
+    if (std::error_code const erc = object_rule::end_object (stack)) {
+      return erc;
     }
-    if (k == u8"size") {
-      seen_[size] = true;
-      return this->push<uinteger_rule> (&size_);
-    }
-    return error::unrecognized_section_object_key;
-  }
-
-  // content object
-  // ~~~~~~~~~~~~~~
-  template <typename OutputIterator>
-  error_or<repo::section_content *> bss_section<OutputIterator>::content_object () {
-    using return_type = error_or<repo::section_content *>;
-
-    // The 'align' key may be omitted if the alignment is 1.
-    seen_[align] = true;
-
-    // Issue an error is any of the required fields were missing.
-    if (!seen_.all ()) {
-      return return_type{error::bss_section_was_incomplete};
-    }
-    if (!is_power_of_two (align_)) {
-      return return_type{error::alignment_must_be_power_of_2};
-    }
-    using align_type = decltype (content_->align);
-    static_assert (std::is_unsigned<align_type>::value, "Expected alignment to be unsigned");
-    if (align_ > std::numeric_limits<align_type>::max ()) {
-      return return_type{error::alignment_is_too_great};
-    }
-    content_->kind = kind_;
-    content_->align = static_cast<align_type> (align_);
-    content_->data.resize (size_);
-    return return_type{content_};
-  }
-
-  // end object
-  // ~~~~~~~~~~
-  template <typename OutputIterator>
-  std::error_code bss_section<OutputIterator>::end_object () {
-    error_or<repo::section_content *> const c = this->content_object ();
-    if (!c) {
-      return c.get_error ();
-    }
-    *out_ =
-      std::make_unique<repo::section_to_creation_dispatcher<repo::bss_section>::type> (c.get ());
-    return pop ();
+    return ctxt->call_noexcept ([content, kind, align, size, out] () -> std::error_code {
+      if (std::error_code const erc = set_section_kind_and_alignment (content, kind, align)) {
+        return erc;
+      }
+      content->data.resize (size);
+      *out =
+        std::make_unique<repo::section_to_creation_dispatcher<repo::bss_section>::type> (content);
+      return {};
+    });
   }
 
 } // end namespace pstore::exchange::import_ns

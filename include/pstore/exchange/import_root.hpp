@@ -19,48 +19,31 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_ROOT_HPP
 #define PSTORE_EXCHANGE_IMPORT_ROOT_HPP
 
-#include <memory>
+#include "pstore/core/uuid.hpp"
+#include "pstore/exchange/import_transaction.hpp"
+#include "pstore/exchange/import_uuid.hpp"
 
-// 3rd party
-#include "peejay/json.hpp"
+namespace pstore::exchange::import_ns {
 
-// pstore
-#include "pstore/exchange/import_rule.hpp"
+  /// The rule which parses the top-level object of a pstore exchange file.
+  class root final : public object_rule<3, 0, uuid_rule, transactions_rule> {
+  public:
+    using value_type = context;
 
-namespace pstore {
+    explicit root (not_null<context *> ctxt);
 
-  class database;
+    gsl::czstring name () const noexcept override;
+    std::error_code end_object (parse_stack * stack) noexcept override;
 
-  namespace exchange::import_ns {
+  private:
+    not_null<context *> ctxt_;
+    std::uint64_t version_ = 0;
+    uuid id_;
+  };
 
-    class root final : public rule {
-    public:
-      explicit root (not_null<context *> const ctxt) noexcept
-              : rule (ctxt) {}
-      root (root const &) = delete;
-      root (root &&) noexcept = delete;
-      ~root () noexcept override = default;
+  /// An importer which reads a complete pstore exchange file.
+  using root_importer = importer<root>;
 
-      root & operator= (root const &) = delete;
-      root & operator= (root &&) noexcept = delete;
-
-      gsl::czstring name () const noexcept override;
-      std::error_code begin_object () override;
-
-    private:
-      std::error_code apply_patches ();
-    };
-
-    /// Creates a JSON parser instance which will consume pstore exchange input.
-    ///
-    /// The parser holds a buffer large enough for the longest string that json_policies
-    /// allows (64KiB), so it is created on the heap rather than returned by value.
-    ///
-    /// \param db  The database into which the imported data will be written.
-    /// \returns A JSON parser instance.
-    std::unique_ptr<peejay::parser<callbacks>> create_parser (database & db);
-
-  } // end namespace exchange::import_ns
-} // end namespace pstore
+} // end namespace pstore::exchange::import_ns
 
 #endif // PSTORE_EXCHANGE_IMPORT_ROOT_HPP

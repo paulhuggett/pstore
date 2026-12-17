@@ -28,7 +28,6 @@
 
 // 3rd party includes
 #include <gmock/gmock.h>
-#include "peejay/json.hpp"
 
 // pstore includes
 #include "pstore/exchange/export_fragment.hpp"
@@ -92,13 +91,6 @@ namespace {
                    export_db_.getro (fext), true);
     return str.str ();
   }
-
-  template <typename ImportRule, typename... Args>
-  decltype (auto) make_json_object_parser (database * const db, Args... args) {
-    using namespace pstore::exchange::import_ns;
-    return peejay::make_parser (callbacks::make<object_rule<ImportRule, Args...>> (db, args...));
-  }
-
 
   void check_linked_definition (database const & db,
                                 repo::linked_definitions::value_type const & link) {
@@ -169,15 +161,15 @@ TEST_F (LinkedDefinitionsSection, RoundTripForPopulated) {
     mock_mutex mutex;
     auto transaction = begin (import_db_, transaction_lock{mutex});
     {
+      exchange::import_ns::context ctxt{&import_db_};
       exchange::import_ns::string_mapping imported_names;
-      auto parser = make_json_object_parser<exchange::import_ns::fragment_sections> (
-        &import_db_, &transaction, &imported_names, &imported_digest);
+      exchange::import_ns::importer<exchange::import_ns::fragment_sections> parser{
+        &ctxt, &transaction, &imported_names, imported_digest};
 
       parser.input (pstore::exchange::import_ns::as_u8_view (exported_json)).eof ();
       ASSERT_FALSE (parser.has_error ()) << json_error (parser) << exported_json;
 
-      std::shared_ptr<exchange::import_ns::context> const & ctxt = parser.backend ().get_context ();
-      ctxt->apply_patches (&transaction);
+      ASSERT_EQ (ctxt.apply_patches (&transaction), std::error_code{});
     }
     transaction.commit ();
   }

@@ -23,7 +23,6 @@
 
 // 3rd party includes
 #include <gtest/gtest.h>
-#include "peejay/json.hpp"
 
 // pstore includes
 #include "pstore/exchange/import_section_to_importer.hpp"
@@ -34,6 +33,7 @@
 #include "compare_external_fixups.hpp"
 #include "empty_store.hpp"
 #include "json_error.hpp"
+#include "parse_result.hpp"
 #include "section_helper.hpp"
 
 namespace {
@@ -56,13 +56,9 @@ namespace {
 
     in_memory_store import_store_;
     pstore::database import_db_;
+    pstore::exchange::import_ns::context ctxt_{&import_db_};
   };
 
-  template <typename ImportRule, typename... Args>
-  decltype (auto) make_json_object_parser (pstore::database * const db, Args... args) {
-    using namespace pstore::exchange::import_ns;
-    return peejay::make_parser (callbacks::make<object_rule<ImportRule, Args...>> (db, args...));
-  }
 
 } // end anonymous namespace
 
@@ -90,9 +86,8 @@ TEST_F (GenericSection, RoundTripForAnEmptySection) {
 
   // Find the rule that is used to import sections represented by an instance of section_type.
   using section_importer = import_ns::section_to_importer_t<section_type, decltype (inserter)>;
-  auto parser = make_json_object_parser<section_importer> (&import_db_, kind, &imported_names,
-                                                           &imported_content, &inserter);
-  parser.input (pstore::exchange::import_ns::as_u8_view (exported_json)).eof ();
+  auto const parser = parse_with<section_importer> (&ctxt_, exported_json, kind, &imported_names,
+                                                    &imported_content, &inserter);
   ASSERT_FALSE (parser.has_error ()) << json_error (parser) << exported_json;
 
   ASSERT_EQ (dispatchers.size (), 1U)
@@ -168,12 +163,8 @@ TEST_F (GenericSection, RoundTripForPopulated) {
     using transaction_lock = std::unique_lock<mock_mutex>;
     auto transaction = begin (import_db_, transaction_lock{mutex});
 
-    auto parser = peejay::make_parser (
-      import_ns::callbacks::make<import_ns::array_rule<
-        import_ns::strings_array_members, decltype (&transaction), decltype (&imported_names)>> (
-        &import_db_, &transaction, &imported_names));
-
-    parser.input (pstore::exchange::import_ns::as_u8_view (exported_names_stream.str ())).eof ();
+    auto const parser = parse_with<import_ns::strings_array> (
+      &ctxt_, exported_names_stream.str (), &transaction, &imported_names);
 
     ASSERT_FALSE (parser.has_error ()) << json_error (parser);
 
@@ -190,9 +181,8 @@ TEST_F (GenericSection, RoundTripForPopulated) {
 
   // Find the rule that is used to import sections represented by an instance of section_type.
   using section_importer = import_ns::section_to_importer_t<section_type, decltype (inserter)>;
-  auto parser = make_json_object_parser<section_importer> (&import_db_, kind, &imported_names,
-                                                           &imported_content, &inserter);
-  parser.input (pstore::exchange::import_ns::as_u8_view (exported_json)).eof ();
+  auto const parser = parse_with<section_importer> (&ctxt_, exported_json, kind, &imported_names,
+                                                    &imported_content, &inserter);
   ASSERT_FALSE (parser.has_error ()) << json_error (parser);
 
   ASSERT_EQ (dispatchers.size (), 1U)
@@ -213,35 +203,21 @@ namespace {
   template <typename T>
   using not_null = pstore::gsl::not_null<T>;
 
-  // The type of the JSON parser which understands section-kind Kind.
   template <pstore::repo::section_kind Kind, typename OutputIterator>
-  using section_parser_t =
-    decltype (make_json_object_parser<pstore::exchange::import_ns::section_to_importer_t<
-                pstore::repo::enum_to_section_t<Kind>, OutputIterator>> (
-      std::declval<pstore::database *> (), Kind,
-      std::declval<pstore::exchange::import_ns::string_mapping const *> (),
-      std::declval<not_null<pstore::repo::section_content *>> (),
-      std::declval<OutputIterator *> ()));
-
-  template <pstore::repo::section_kind Kind, typename OutputIterator>
-  section_parser_t<Kind, OutputIterator>
-  parse (std::string const & src, not_null<pstore::database *> const db,
-         pstore::exchange::import_ns::string_mapping const & names,
-         OutputIterator * const inserter,                        // out
-         not_null<pstore::repo::section_content *> const content // out
+  parse_result parse (std::string const & src, not_null<pstore::database *> const db,
+                      pstore::exchange::import_ns::string_mapping const & names,
+                      OutputIterator * const inserter,                        // out
+                      not_null<pstore::repo::section_content *> const content // out
   ) {
-
     // The type used to store the properties of a section of section-kind Kind.
     using section_type = typename pstore::repo::enum_to_section_t<Kind>;
     // Find the rule that is used to import sections represented by an instance of
     // section_type.
     using section_importer =
       pstore::exchange::import_ns::section_to_importer_t<section_type, OutputIterator>;
-    // Create a JSON parser which understands this section object.
-    auto parser = make_json_object_parser<section_importer> (db, Kind, &names, content, inserter);
     // Parse the string.
-    parser.input (pstore::exchange::import_ns::as_u8_view (src)).eof ();
-    return parser;
+    pstore::exchange::import_ns::context ctxt{db};
+    return parse_with<section_importer> (&ctxt, src, Kind, &names, content.get (), inserter);
   }
 
   class GenericSectionImport : public testing::Test {
@@ -315,7 +291,7 @@ TEST_F (GenericSectionImport, TextBadAlignType) {
     &inserter, &imported_content);
   EXPECT_TRUE (parser.has_error ());
   EXPECT_EQ (parser.last_error (),
-             make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+             make_error_code (peejay::rules::error::unexpected_boolean));
 }
 
 TEST_F (GenericSectionImport, TextMissingData) {
@@ -329,7 +305,7 @@ TEST_F (GenericSectionImport, TextMissingData) {
     &imported_content);
   EXPECT_TRUE (parser.has_error ());
   EXPECT_EQ (parser.last_error (),
-             make_error_code (pstore::exchange::import_ns::error::generic_section_was_incomplete));
+             make_error_code (peejay::rules::error::incomplete_object));
 }
 
 TEST_F (GenericSectionImport, TextBadDataType) {
@@ -343,7 +319,7 @@ TEST_F (GenericSectionImport, TextBadDataType) {
     &imported_content);
   EXPECT_TRUE (parser.has_error ());
   EXPECT_EQ (parser.last_error (),
-             make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+             make_error_code (peejay::rules::error::unexpected_boolean));
 }
 
 TEST_F (GenericSectionImport, TextBadDataContent) {
@@ -371,7 +347,7 @@ TEST_F (GenericSectionImport, TextBadInternalFixupsType) {
     pstore::exchange::import_ns::string_mapping{}, &inserter, &imported_content);
   EXPECT_TRUE (parser.has_error ());
   EXPECT_EQ (parser.last_error (),
-             make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+             make_error_code (peejay::rules::error::unexpected_boolean));
 }
 
 TEST_F (GenericSectionImport, TextBadExternalFixupsType) {
@@ -385,5 +361,5 @@ TEST_F (GenericSectionImport, TextBadExternalFixupsType) {
     pstore::exchange::import_ns::string_mapping{}, &inserter, &imported_content);
   EXPECT_TRUE (parser.has_error ());
   EXPECT_EQ (parser.last_error (),
-             make_error_code (pstore::exchange::import_ns::error::unexpected_boolean));
+             make_error_code (peejay::rules::error::unexpected_boolean));
 }

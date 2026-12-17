@@ -25,164 +25,133 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_COMPILATION_HPP
 #define PSTORE_EXCHANGE_IMPORT_COMPILATION_HPP
 
-#include <bitset>
+#include <array>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "pstore/exchange/import_non_terminals.hpp"
 #include "pstore/exchange/import_strings.hpp"
-#include "pstore/exchange/import_terminals.hpp"
 #include "pstore/mcrepo/compilation.hpp"
 
 namespace pstore::exchange::import_ns {
 
-  using fragment_index_pointer = std::shared_ptr<index::fragment_index>;
+  //-MARK: linkage
+  /// The name of each linkage and the corresponding value.
+#define X(a) std::pair<std::u8string_view, repo::linkage>{u8"" #a, repo::linkage::a},
+  inline constexpr std::array linkages{PSTORE_REPO_LINKAGES};
+#undef X
 
-  //*     _      __ _      _ _   _           *
-  //*  __| |___ / _(_)_ _ (_) |_(_)___ _ _   *
-  //* / _` / -_)  _| | ' \| |  _| / _ \ ' \  *
-  //* \__,_\___|_| |_|_||_|_|\__|_\___/_||_| *
-  //*                                        *
-  //-MARK: definition
-  class definition final : public rule {
+  /// A rule which parses the name of a linkage.
+  class linkage_rule final : public enum_rule<repo::linkage, linkages.size ()> {
   public:
-    using container = std::vector<repo::definition>;
+    explicit linkage_rule (not_null<repo::linkage *> const v)
+            : enum_rule{v, linkages} {}
+    gsl::czstring name () const noexcept override { return "linkage"; }
+  };
 
-    definition (not_null<context *> ctxt, not_null<container *> definitions,
-                not_null<string_mapping const *> names, fragment_index_pointer const & fragments);
-    definition (definition const &) = delete;
-    definition (definition &&) noexcept = delete;
+  //-MARK: visibility
+  /// The name of each visibility and the corresponding value.
+  inline constexpr std::array visibilities{
+    std::pair<std::u8string_view, repo::visibility>{u8"default", repo::visibility::default_vis},
+    std::pair<std::u8string_view, repo::visibility>{u8"hidden", repo::visibility::hidden_vis},
+    std::pair<std::u8string_view, repo::visibility>{u8"protected",
+                                                    repo::visibility::protected_vis},
+  };
 
-    ~definition () noexcept override = default;
+  /// A rule which parses the name of a visibility.
+  class visibility_rule final : public enum_rule<repo::visibility, visibilities.size ()> {
+  public:
+    explicit visibility_rule (not_null<repo::visibility *> const v)
+            : enum_rule{v, visibilities} {}
+    gsl::czstring name () const noexcept override { return "visibility"; }
+  };
 
-    definition & operator= (definition const &) = delete;
-    definition & operator= (definition &&) noexcept = delete;
+  //-MARK: definition
+  /// The destination of the definitions of a compilation.
+  struct definitions_target {
+    not_null<context *> ctxt;
+    /// Maps from the name indices in the input to their addresses in the store.
+    not_null<string_mapping const *> names;
+    not_null<std::vector<repo::definition> *> definitions;
+  };
+
+  /// A rule which parses a definition and appends it to the definitions of a compilation.
+  class definition final
+          : public object_rule<3, 1, digest_string_rule, linkage_rule, visibility_rule> {
+  public:
+    using value_type = definitions_target;
+
+    explicit definition (not_null<definitions_target const *> target);
 
     gsl::czstring name () const noexcept override { return "definition"; }
-
-    std::error_code key (std::u8string_view k) override;
-    std::error_code end_object () override;
-
-    static std::optional<repo::linkage> decode_linkage (std::string const & linkage);
-    static std::optional<repo::visibility> decode_visibility (std::string const & visibility);
+    std::error_code end_object (parse_stack * stack) noexcept override;
 
   private:
-    not_null<container *> const definitions_;
-    not_null<string_mapping const *> const names_;
-    fragment_index_pointer const fragments_;
+    definitions_target target_;
 
-    enum { digest_index, name_index, linkage_index, visibility_index, last_index };
-    std::bitset<last_index> seen_;
-
-    std::string digest_;
+    digest_string digest_;
     std::uint64_t name_ = 0;
-    std::string linkage_;
-    std::string visibility_;
+    repo::linkage linkage_ = repo::linkage::external;
+    /// The visibility is optional, defaulting to "default".
+    repo::visibility visibility_ = repo::visibility::default_vis;
   };
 
-  //*     _      __ _      _ _   _                _     _        _    *
-  //*  __| |___ / _(_)_ _ (_) |_(_)___ _ _    ___| |__ (_)___ __| |_  *
-  //* / _` / -_)  _| | ' \| |  _| / _ \ ' \  / _ \ '_ \| / -_) _|  _| *
-  //* \__,_\___|_| |_|_||_|_|\__|_\___/_||_| \___/_.__// \___\__|\__| *
-  //*                                                |__/             *
-  //-MARK: definition object
-  class definition_object final : public rule {
-  public:
-    definition_object (not_null<context *> ctxt, not_null<definition::container *> definitions,
-                       not_null<string_mapping const *> names,
-                       fragment_index_pointer const & fragments);
-    definition_object (definition_object const &) = delete;
-    definition_object (definition_object &&) noexcept = delete;
+  /// A rule which parses an array of definitions.
+  using definitions_rule = array_of<definition, definitions_target>;
 
-    ~definition_object () noexcept override = default;
-
-    definition_object & operator= (definition_object const &) = delete;
-    definition_object & operator= (definition_object &&) noexcept = delete;
-
-    gsl::czstring name () const noexcept override;
-
-    std::error_code begin_object () override;
-    std::error_code end_array () override;
-
-  private:
-    not_null<definition::container *> const definitions_;
-    not_null<string_mapping const *> const names_;
-    fragment_index_pointer const fragments_;
-  };
-
-  //*                    _ _      _   _           *
-  //*  __ ___ _ __  _ __(_) |__ _| |_(_)___ _ _   *
-  //* / _/ _ \ '  \| '_ \ | / _` |  _| / _ \ ' \  *
-  //* \__\___/_|_|_| .__/_|_\__,_|\__|_\___/_||_| *
-  //*              |_|                            *
   //-MARK: compilation
-  class compilation final : public rule {
+  /// A rule which parses a compilation and adds it to the store.
+  class compilation final : public object_rule<2, 0, definitions_rule> {
   public:
+    using value_type = repo::compilation;
+
     /// \param ctxt The import context.
     /// \param transaction  The transaction to which this compilation should be added.
     /// \param names  An object which maps from string indices in the JSON to the
     ///   corresponding string in the database name index.
-    /// \param fragments  The fragment index.
     /// \param digest  The compilation's digest.
     compilation (not_null<context *> ctxt, not_null<transaction_base *> transaction,
-                 not_null<string_mapping const *> names, fragment_index_pointer const & fragments,
-                 index::digest const & digest);
-    compilation (compilation const &) = delete;
-    compilation (compilation &&) noexcept = delete;
-    ~compilation () noexcept override = default;
-
-    compilation & operator= (compilation const &) = delete;
-    compilation & operator= (compilation &&) noexcept = delete;
+                 not_null<string_mapping const *> names, index::digest const & digest);
 
     gsl::czstring name () const noexcept override { return "compilation"; }
-
-    std::error_code key (std::u8string_view k) override;
-    std::error_code end_object () override;
+    std::error_code end_object (parse_stack * stack) noexcept override;
 
   private:
+    not_null<context *> ctxt_;
     /// The transaction to which this compilation should be added.
-    not_null<transaction_base *> const transaction_;
+    not_null<transaction_base *> transaction_;
     /// An object for converting string indices in the JSON (such as the triple string)
     /// to the corresponding string in the database name index.
-    not_null<string_mapping const *> const names_;
-    /// The fragment index.
-    fragment_index_pointer const fragments_;
+    not_null<string_mapping const *> names_;
     /// The compilation digest.
-    index::digest const digest_;
-
-    enum { triple_index, definitions_index, last_index };
-    /// Tracks which object properties have been encountered in the input.
-    std::bitset<last_index> seen_;
+    index::digest digest_;
 
     /// The index of the triple string.
     std::uint64_t triple_ = 0;
-    /// Container for the compilation's definitions.
-    definition::container definitions_;
+    /// Where the compilation's definitions are stored.
+    definitions_target definitions_;
   };
 
-  //*                    _ _      _   _               _         _          *
-  //*  __ ___ _ __  _ __(_) |__ _| |_(_)___ _ _  ___ (_)_ _  __| |_____ __ *
-  //* / _/ _ \ '  \| '_ \ | / _` |  _| / _ \ ' \(_-< | | ' \/ _` / -_) \ / *
-  //* \__\___/_|_|_| .__/_|_\__,_|\__|_\___/_||_/__/ |_|_||_\__,_\___/_\_\ *
-  //*              |_|                                                     *
-  //-MARK: compilation index
+  //-MARK: compilations index
+  /// A rule which parses the compilations index: an object whose keys are compilation digests.
   class compilations_index final : public rule {
   public:
-    compilations_index (not_null<context *> ctxt, not_null<transaction_base *> transaction,
-                        not_null<string_mapping const *> names);
-    compilations_index (compilations_index const &) = delete;
-    compilations_index (compilations_index &&) noexcept = delete;
-    ~compilations_index () noexcept override = default;
+    using value_type = context;
+    using children = rule_list<compilation>;
 
-    compilations_index & operator= (compilations_index const &) = delete;
-    compilations_index & operator= (compilations_index &&) = delete;
+    compilations_index (not_null<context *> ctxt, not_null<transaction_base *> transaction,
+                        not_null<string_mapping const *> names) noexcept;
 
     gsl::czstring name () const noexcept override;
-    std::error_code key (std::u8string_view s) override;
-    std::error_code end_object () override;
+    std::error_code begin_object (parse_stack * stack) override;
+    std::error_code key (parse_stack * stack, std::u8string_view s) override;
+    std::error_code end_object (parse_stack * stack) override;
 
   private:
-    not_null<transaction_base *> const transaction_;
-    not_null<string_mapping const *> const names_;
-    fragment_index_pointer const fragments_;
+    not_null<context *> ctxt_;
+    not_null<transaction_base *> transaction_;
+    not_null<string_mapping const *> names_;
   };
 
 } // end namespace pstore::exchange::import_ns

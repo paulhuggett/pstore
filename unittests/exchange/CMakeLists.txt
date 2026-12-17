@@ -19,6 +19,7 @@ add_pstore_unit_test (
   add_export_strings.hpp
   compare_external_fixups.hpp
   json_error.hpp
+  parse_result.hpp
   section_helper.hpp
   test_bss_section.cpp
   test_compilation.cpp
@@ -26,11 +27,11 @@ add_pstore_unit_test (
   test_export_ostream.cpp
   test_fragment.cpp
   test_generic_section.cpp
+  test_importer.cpp
   test_linked_definitions_section.cpp
   test_paths.cpp
   test_root.cpp
   test_section_fixups.cpp
-  test_terminal.cpp
   test_uuid.cpp
 )
 

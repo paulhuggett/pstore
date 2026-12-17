@@ -17,7 +17,6 @@
 
 // 3rd party includes
 #include <gtest/gtest.h>
-#include "peejay/json.hpp"
 
 // pstore includes
 #include "pstore/exchange/import_fragment.hpp"
@@ -32,18 +31,12 @@ namespace {
   using transaction_lock = std::unique_lock<mock_mutex>;
   using transaction = pstore::transaction<transaction_lock>;
 
-  template <typename ImportRule, typename... Args>
-  auto make_json_object_parser (pstore::database * const db, Args... args)
-    -> peejay::parser<pstore::exchange::import_ns::callbacks> {
+  auto import_fragment_parser (pstore::exchange::import_ns::context * const ctxt,
+                               transaction * const transaction,
+                               pstore::exchange::import_ns::string_mapping const * const names,
+                               pstore::index::digest const & digest) {
     using namespace pstore::exchange::import_ns;
-    return peejay::make_parser (callbacks::make<object_rule<ImportRule, Args...>> (db, args...));
-  }
-
-  decltype (auto) import_fragment_parser (transaction * const transaction,
-                                          pstore::exchange::import_ns::string_mapping * const names,
-                                          pstore::index::digest const * const digest) {
-    return make_json_object_parser<pstore::exchange::import_ns::fragment_sections> (
-      &transaction->db (), transaction, names, digest);
+    return importer<fragment_sections>{ctxt, transaction, names, digest};
   }
 
   class ImportFragment : public testing::Test {
@@ -55,6 +48,7 @@ namespace {
 
     in_memory_store import_store_;
     pstore::database import_db_;
+    pstore::exchange::import_ns::context ctxt_{&import_db_};
   };
 
 } // end anonymous namespace
@@ -77,7 +71,7 @@ TEST_F (ImportFragment, BadInternalFixupTargetSection) {
   constexpr pstore::index::digest fragment_digest{0x11111111, 0x11111111};
   string_mapping imported_names;
 
-  auto parser = import_fragment_parser (&transaction, &imported_names, &fragment_digest);
+  auto parser = import_fragment_parser (&ctxt_, &transaction, &imported_names, fragment_digest);
   parser.input (pstore::exchange::import_ns::as_u8_view (input)).eof ();
   EXPECT_TRUE (parser.has_error ());
   EXPECT_EQ (parser.last_error (), make_error_code (error::internal_fixup_target_not_found));

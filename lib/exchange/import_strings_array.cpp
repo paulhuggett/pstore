@@ -24,31 +24,31 @@
 namespace pstore::exchange::import_ns {
 
   // (ctor)
-  // ~~~~~~
-  strings_array_members::strings_array_members (not_null<context *> const ctxt,
-                                                not_null<transaction_base *> const transaction,
-                                                not_null<string_mapping *> const strings)
-          : rule (ctxt)
-          , transaction_{transaction}
+  strings_array::strings_array (not_null<context *> const,
+                                not_null<transaction_base *> const transaction,
+                                not_null<string_mapping *> const strings) noexcept
+          : transaction_{transaction}
           , strings_{strings} {}
 
-  // string value
-  // ~~~~~~~~~~~~
-  std::error_code strings_array_members::string_value (std::u8string_view str) {
+  gsl::czstring strings_array::name () const noexcept {
+    return "strings array";
+  }
+
+  std::error_code strings_array::begin_array (parse_stack * const stack) {
+    if (started_) {
+      return rule::begin_array (stack);
+    }
+    started_ = true;
+    return {};
+  }
+
+  std::error_code strings_array::string_value (parse_stack * const, std::u8string_view str) {
     return strings_->add_string (transaction_.get (), str);
   }
 
-  // end array
-  // ~~~~~~~~~
-  std::error_code strings_array_members::end_array () {
+  std::error_code strings_array::end_array (parse_stack * const stack) {
     strings_->flush (transaction_);
-    return pop ();
-  }
-
-  // name
-  // ~~~~
-  gsl::czstring strings_array_members::name () const noexcept {
-    return "strings array members";
+    return this->pop (stack);
   }
 
 } // end namespace pstore::exchange::import_ns

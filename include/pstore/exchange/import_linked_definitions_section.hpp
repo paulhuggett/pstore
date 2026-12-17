@@ -28,134 +28,104 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_LINKED_DEFINITIONS_SECTION_HPP
 #define PSTORE_EXCHANGE_IMPORT_LINKED_DEFINITIONS_SECTION_HPP
 
-#include <bitset>
+#include <cstdint>
+#include <memory>
 
-#include "pstore/exchange/import_strings.hpp"
-#include "pstore/exchange/import_terminals.hpp"
+#include "pstore/exchange/import_rule.hpp"
 #include "pstore/mcrepo/linked_definitions_section.hpp"
 
 namespace pstore::exchange::import_ns {
 
-  using linked_definitions_container = std::vector<repo::linked_definitions::value_type>;
-
-  //*  _ _      _          _      _      __ _      _ _   _              *
-  //* | (_)_ _ | |_____ __| |  __| |___ / _(_)_ _ (_) |_(_)___ _ _  ___ *
-  //* | | | ' \| / / -_) _` | / _` / -_)  _| | ' \| |  _| / _ \ ' \(_-< *
-  //* |_|_|_||_|_\_\___\__,_| \__,_\___|_| |_|_||_|_|\__|_\___/_||_/__/ *
-  //*                                                                   *
-  template <typename OutputIterator>
-  class linked_definition final : public rule {
+  //-MARK: linked definition
+  /// A rule which parses a member of a linked-definitions section.
+  class linked_definition final : public object_rule<2, 0, digest_string_rule> {
   public:
-    linked_definition (not_null<context *> const ctxt,
-                       not_null<OutputIterator *> const out) noexcept
-            : rule (ctxt)
-            , out_{out} {}
-    linked_definition (linked_definition const &) = delete;
-    linked_definition (linked_definition &&) = delete;
+    using value_type = repo::linked_definitions::value_type;
 
-    ~linked_definition () override = default;
-
-    linked_definition & operator= (linked_definition const &) = delete;
-    linked_definition & operator= (linked_definition &&) = delete;
+    linked_definition (not_null<context *> const ctxt, not_null<value_type *> const value)
+            : object_rule{{u8"compilation", &compilation_}, {u8"index", &index_}}
+            , ctxt_{ctxt}
+            , value_{value} {}
 
     gsl::czstring name () const noexcept override { return "linked definition"; }
-
-    std::error_code key (std::u8string_view k) override;
-    std::error_code end_object () override;
+    std::error_code end_object (parse_stack * const stack) noexcept override {
+      // Copy the values that we need: the base class pops this rule if the object is complete.
+      auto * const ctxt = ctxt_.get ();
+      auto * const value = value_.get ();
+      auto const compilation_digest = compilation_;
+      auto const index = index_;
+      if (std::error_code const erc = object_rule::end_object (stack)) {
+        return erc;
+      }
+      return ctxt->call_noexcept ([value, &compilation_digest, index] () -> std::error_code {
+        auto const compilation = decode_digest (compilation_digest);
+        if (!compilation) {
+          return error::bad_digest;
+        }
+        // The address of the definition is patched once the compilation has been imported.
+        *value = value_type (*compilation, index, typed_address<repo::definition>::make (index));
+        return {};
+      });
+    }
 
   private:
-    not_null<OutputIterator *> const out_;
+    not_null<context *> ctxt_;
+    not_null<value_type *> value_;
 
-    enum { compilation, index };
-    std::bitset<index + 1> seen_;
-
-    std::string compilation_;
-    std::uint64_t index_ = 0U;
+    digest_string compilation_;
+    std::uint32_t index_ = 0U;
   };
 
-  // key
-  // ~~~
-  template <typename OutputIterator>
-  std::error_code linked_definition<OutputIterator>::key (std::u8string_view k) {
-    if (k == u8"compilation") {
-      seen_[compilation] = true;
-      return this->push<string_rule> (&compilation_);
-    }
-    if (k == u8"index") {
-      seen_[index] = true;
-      return this->push<uinteger_rule> (&index_);
-    }
-    return error::unrecognized_section_object_key;
-  }
 
-  // end object
-  // ~~~~~~~~~~
-  template <typename OutputIterator>
-  std::error_code linked_definition<OutputIterator>::end_object () {
-    if (!seen_.all ()) {
-      return error::incomplete_linked_definition_object;
-    }
-    auto const compilation = index::digest::from_hex_string (compilation_);
-    if (!compilation) {
-      return error::bad_digest;
-    }
-    auto const index = static_cast<std::uint32_t> (index_);
-    **out_ = repo::linked_definitions::value_type (*compilation, index,
-                                                   typed_address<repo::definition>::make (index_));
-    return pop ();
-  }
-
-
-  //*  _ _      _          _      _      __ _      _ _   _              *
-  //* | (_)_ _ | |_____ __| |  __| |___ / _(_)_ _ (_) |_(_)___ _ _  ___ *
-  //* | | | ' \| / / -_) _` | / _` / -_)  _| | ' \| |  _| / _ \ ' \(_-< *
-  //* |_|_|_||_|_\_\___\__,_| \__,_\___|_| |_|_||_|_|\__|_\___/_||_/__/ *
-  //*                                                                   *
-  //*             _   _           *
-  //*  ___ ___ __| |_(_)___ _ _   *
-  //* (_-</ -_) _|  _| / _ \ ' \  *
-  //* /__/\___\__|\__|_\___/_||_| *
-  //*                             *
   //-MARK: linked definitions section
+  /// A rule which parses a linked-definitions section: an array of linked definitions.
+  ///
+  /// This is peejay's homogeneous_array_rule<> with the addition of the creation dispatcher
+  /// for the section, which is written to \p OutputIterator at the end of the array.
   template <typename OutputIterator>
   class linked_definitions_section final : public rule {
   public:
+    using value_type = linked_definitions_container;
+    using children = rule_list<linked_definition>;
+
     linked_definitions_section (not_null<context *> const ctxt,
                                 not_null<linked_definitions_container *> const ld,
-                                not_null<OutputIterator *> const out)
-            : rule (ctxt)
+                                not_null<OutputIterator *> const out) noexcept
+            : ctxt_{ctxt}
             , ld_{ld}
-            , out_{out}
-            , links_out_{std::back_inserter (*ld)} {}
-
-    linked_definitions_section (linked_definitions_section const &) = delete;
-    linked_definitions_section (linked_definitions_section &&) noexcept = delete;
-
-    ~linked_definitions_section () noexcept override = default;
-
-    linked_definitions_section & operator= (linked_definitions_section const &) = delete;
-    linked_definitions_section & operator= (linked_definitions_section &&) noexcept = delete;
+            , out_{out} {}
 
     gsl::czstring name () const noexcept override { return "linked definitions section"; }
-    std::error_code begin_object () override {
-      return this->push<linked_definition<decltype (links_out_)>> (&links_out_);
+
+    std::error_code begin_array (parse_stack * const) override {
+      ld_->clear ();
+      return {};
     }
-    std::error_code end_array () override;
+    std::error_code element (parse_stack * const stack) override {
+      auto const erc = this->push<linked_definition> (this, stack, ctxt_, &ld_->emplace_back ());
+      if (erc) {
+        ld_->pop_back ();
+      }
+      return erc;
+    }
+    void abandon (bool const child_active) noexcept override {
+      // Remove the element whose value was being parsed.
+      if (child_active) {
+        ld_->pop_back ();
+      }
+    }
+    std::error_code end_array (parse_stack * const stack) override {
+      auto const * const data = ld_->data ();
+      *out_ = std::make_unique<repo::linked_definitions_creation_dispatcher> (
+        data, data + ld_->size ());
+      return this->pop (stack);
+    }
 
   private:
-    not_null<linked_definitions_container *> const ld_;
-    not_null<OutputIterator *> const out_;
-
-    std::back_insert_iterator<linked_definitions_container> links_out_;
+    not_null<context *> ctxt_;
+    not_null<linked_definitions_container *> ld_;
+    not_null<OutputIterator *> out_;
   };
-
-  template <typename OutputIterator>
-  std::error_code linked_definitions_section<OutputIterator>::end_array () {
-    auto const * const data = ld_->data ();
-    *out_ =
-      std::make_unique<repo::linked_definitions_creation_dispatcher> (data, data + ld_->size ());
-    return pop ();
-  }
 
 } // end namespace pstore::exchange::import_ns
 
