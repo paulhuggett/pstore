@@ -1,10 +1,4 @@
 //===- unittests/exchange/test_importer.cpp -------------------------------===//
-//*  _                            _             *
-//* (_)_ __ ___  _ __   ___  _ __| |_ ___ _ __  *
-//* | | '_ ` _ \| '_ \ / _ \| '__| __/ _ \ '__| *
-//* | | | | | | | |_) | (_) | |  | ||  __/ |    *
-//* |_|_| |_| |_| .__/ \___/|_|   \__\___|_|    *
-//*             |_|                             *
 //===----------------------------------------------------------------------===//
 //
 // Part of the pstore project, under the Apache License v2.0 with LLVM Exceptions.
@@ -60,25 +54,15 @@ namespace {
     not_null<context *> ctxt_;
   };
 
-  class Importer : public testing::Test {
-  public:
-    Importer ()
-            : db_{store_.file ()} {
-      db_.set_vacuum_mode (pstore::database::vacuum_mode::disabled);
-    }
-
-  private:
-    in_memory_store store_;
-    pstore::database db_;
-
-  protected:
-    context ctxt_{&db_};
-  };
-
 } // end anonymous namespace
 
-TEST_F (Importer, ExceptionReachesTheCaller) {
-  importer<throwing_rule> parser{&ctxt_};
+TEST (Importer, ExceptionReachesTheCaller) {
+  in_memory_store store;
+  pstore::database db{store.file ()};
+  db.set_vacuum_mode (pstore::database::vacuum_mode::disabled);
+
+  context ctxt{&db};
+  importer<throwing_rule> parser{&ctxt};
   EXPECT_THROW (parser.input (as_u8_view ("{}")), test_exception);
 
   // The parse has failed and the exception is not thrown a second time.
