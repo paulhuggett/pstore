@@ -25,7 +25,9 @@
 #ifndef PSTORE_EXCHANGE_IMPORT_FRAGMENT_HPP
 #define PSTORE_EXCHANGE_IMPORT_FRAGMENT_HPP
 
+#include <array>
 #include <iterator>
+#include <memory>
 #include <type_traits>
 #include <vector>
 
@@ -69,11 +71,11 @@ namespace pstore::exchange::import_ns {
   class fragment_sections final : public rule {
   public:
     using value_type = context;
+    using dispatchers_container = std::vector<std::unique_ptr<repo::section_creation_dispatcher>>;
     /// The type of the iterator to which the creation dispatcher for each section is written.
-    using output_iterator = std::back_insert_iterator<fragment_contents::dispatchers_container>;
-    using children =
-      rule_list<generic_section<output_iterator>, bss_section<output_iterator>,
-                debug_line_section<output_iterator>, linked_definitions_section<output_iterator>>;
+    using output_iterator = std::back_insert_iterator<dispatchers_container>;
+    using children = rule_list<generic_section<output_iterator>, bss_section<output_iterator>,
+                               debug_line_section<output_iterator>, linked_definitions_rule>;
 
     fragment_sections (not_null<context *> ctxt, not_null<transaction_base *> transaction,
                        not_null<string_mapping const *> names, index::digest const & digest);
@@ -88,8 +90,7 @@ namespace pstore::exchange::import_ns {
     std::error_code create_section_importer (parse_stack * stack);
 
     repo::section_content * section_contents (repo::section_kind const kind) noexcept {
-      return &ctxt_->fragment
-                .sections[static_cast<std::underlying_type_t<repo::section_kind>> (kind)];
+      return &sections_[static_cast<std::underlying_type_t<repo::section_kind>> (kind)];
     }
 
     /// Validates the fragment \p f.
@@ -103,14 +104,22 @@ namespace pstore::exchange::import_ns {
     not_null<transaction_base *> transaction_;
     not_null<string_mapping const *> names_;
     index::digest digest_;
-    output_iterator oit_;
+
+    /// The contents of each of the fragment's sections, indexed by section kind.
+    std::array<repo::section_content, repo::num_section_kinds> sections_;
+    /// The members of the fragment's linked-definitions section.
+    linked_definitions_container linked_definitions_;
+    bool has_linked_definitions_ = false;
+    /// An object for each of the fragment's sections which will create that section in the store.
+    dispatchers_container dispatchers_;
+    output_iterator oit_{dispatchers_};
   };
 
   template <repo::section_kind Kind>
   std::error_code fragment_sections::create_section_importer (parse_stack * const stack) {
     if constexpr (Kind == repo::section_kind::linked_definitions) {
-      return this->push<linked_definitions_section<output_iterator>> (
-        this, stack, ctxt_, &ctxt_->fragment.linked_definitions, &oit_);
+      has_linked_definitions_ = true;
+      return this->push<linked_definitions_rule> (this, stack, &linked_definitions_);
     } else {
       using section_rule = section_to_importer_t<repo::enum_to_section_t<Kind>, output_iterator>;
       return this->push<section_rule> (this, stack, ctxt_, Kind, names_, section_contents (Kind),

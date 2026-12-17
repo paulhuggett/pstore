@@ -33,11 +33,11 @@ namespace pstore::exchange::import_ns {
   //-MARK: array of
   /// A rule which parses an array, pushing an instance of \p Element for each of its members.
   ///
-  /// peejay's homogeneous_array_rule<> appends a default-constructed element to a container
-  /// for each member of an array. The types into which pstore imports its arrays (definitions
-  /// and fixups, for example) have no default constructor, and other arrays (transactions) are
-  /// processed as they are read rather than stored. Here, each instance of \p Element is instead
-  /// given \p Target, the object which describes where its result should go.
+  /// This is for arrays which array_rule<> cannot handle: those whose members can be turned into
+  /// elements only with the help of other state and where that can fail (definitions and
+  /// external fixups), and those whose members are processed as they are read rather than stored
+  /// (transactions). Each instance of \p Element is given \p Target, the object which supplies
+  /// that state and describes where its result should go.
   ///
   /// \tparam Element  The rule which parses each member of the array. It is constructed from a
   ///   pointer to \p Target.

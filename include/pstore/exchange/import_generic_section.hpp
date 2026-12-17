@@ -81,8 +81,8 @@ namespace pstore::exchange::import_ns {
 
   //-MARK: generic section
   /// The base class of the rules which parse a generic section.
-  using generic_section_object = object_rule<2, 3, section_data_rule, internal_fixups_rule,
-                                             external_fixups_rule, digest_string_rule>;
+  using generic_section_object =
+    object_rule<2, 3, section_data_rule, internal_fixups_rule, external_fixups_rule, digest_rule>;
 
   /// The state shared by the rules which parse a section whose contents are represented by
   /// repo::generic_section.
@@ -101,8 +101,7 @@ namespace pstore::exchange::import_ns {
             , kind{kind_}
             , content{content_}
             , out{out_}
-            , ifixups{ctxt_, &content_->ifixups}
-            , xfixups{ctxt_, names, &content_->xfixups} {}
+            , xfixups{names, &content_->xfixups} {}
 
     /// \param extra  Required properties in addition to those of a generic section.
     /// \returns The required properties of the section.
@@ -116,7 +115,7 @@ namespace pstore::exchange::import_ns {
     /// \returns The optional properties of the section. The alignment may be omitted if it is 1
     ///   and the fixups if there are none.
     std::array<property, 3> optional () {
-      return {property{u8"align", &align}, property{u8"ifixups", &ifixups},
+      return {property{u8"align", &align}, property{u8"ifixups", &content->ifixups},
               property{u8"xfixups", &xfixups}};
     }
 
@@ -126,7 +125,6 @@ namespace pstore::exchange::import_ns {
     not_null<OutputIterator *> out;
     /// The 'align' key may be omitted if the alignment is 1.
     std::uint64_t align = 1U;
-    internal_fixups_target ifixups;
     external_fixups_target xfixups;
   };
 
@@ -148,29 +146,27 @@ namespace pstore::exchange::import_ns {
     }
 
     gsl::czstring name () const noexcept override { return "generic section"; }
-    std::error_code end_object (parse_stack * stack) noexcept override;
+    std::error_code end_object (parse_stack * stack) override;
 
   private:
     generic_section_state<OutputIterator> state_;
   };
 
   template <typename OutputIterator>
-  std::error_code generic_section<OutputIterator>::end_object (parse_stack * const stack) noexcept {
+  std::error_code generic_section<OutputIterator>::end_object (parse_stack * const stack) {
     // Copy the values that we need: the base class pops this rule if the object is complete.
     auto const state = state_;
     if (std::error_code const erc = generic_section_object::end_object (stack)) {
       return erc;
     }
-    return state.ctxt->call_noexcept ([&state] () -> std::error_code {
-      if (std::error_code const erc =
-            set_section_kind_and_alignment (state.content, state.kind, state.align)) {
-        return erc;
-      }
-      *state.out =
-        std::make_unique<repo::section_to_creation_dispatcher<repo::generic_section>::type> (
-          state.kind, state.content.get ());
-      return {};
-    });
+    if (std::error_code const erc =
+          set_section_kind_and_alignment (state.content, state.kind, state.align)) {
+      return erc;
+    }
+    *state.out =
+      std::make_unique<repo::section_to_creation_dispatcher<repo::generic_section>::type> (
+        state.kind, state.content.get ());
+    return {};
   }
 
 } // end namespace pstore::exchange::import_ns

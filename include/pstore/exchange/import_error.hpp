@@ -44,8 +44,6 @@ namespace pstore::exchange::import_ns {
     internal_fixup_target_not_found,
     index_out_of_range,
     debug_line_header_digest_not_found,
-
-    exception_thrown,
   };
 
 

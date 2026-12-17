@@ -49,39 +49,42 @@ namespace pstore::exchange::import_ns {
 
 
   //-MARK:internal fixup
-  /// The destination of the internal fixups of a section.
-  struct internal_fixups_target {
-    not_null<context *> ctxt;
-    not_null<std::vector<repo::internal_fixup> *> fixups;
+  /// The members of an internal fixup. repo::internal_fixup has no default constructor so each is
+  /// constructed from one of these once all of its members are known.
+  struct internal_fixup_draft {
+    // TODO: validate more values here.
+    explicit operator repo::internal_fixup () const noexcept {
+      return {section, static_cast<repo::relocation_type> (type), offset, addend};
+    }
+
+    repo::section_kind section = repo::section_kind::last;
+    std::uint64_t type = 0;
+    std::uint64_t offset = 0;
+    std::int64_t addend = 0;
   };
 
-  /// A rule which parses an internal fixup and appends it to a section's internal fixups.
+  /// A rule which parses an internal fixup.
   class internal_fixup final : public object_rule<4, 0, section_kind_rule> {
   public:
-    using value_type = internal_fixups_target;
+    using value_type = internal_fixup_draft;
 
-    explicit internal_fixup (not_null<internal_fixups_target const *> target);
+    explicit internal_fixup (not_null<internal_fixup_draft *> const f)
+            : object_rule{{u8"section", &f->section},
+                          {u8"type", &f->type},
+                          {u8"offset", &f->offset},
+                          {u8"addend", &f->addend}} {}
 
     gsl::czstring name () const noexcept override;
-    std::error_code end_object (parse_stack * stack) noexcept override;
-
-  private:
-    internal_fixups_target target_;
-
-    repo::section_kind section_ = repo::section_kind::last;
-    std::uint64_t type_ = 0;
-    std::uint64_t offset_ = 0;
-    std::int64_t addend_ = 0;
   };
 
   /// A rule which parses an array of internal fixups.
-  using internal_fixups_rule = array_of<internal_fixup, internal_fixups_target>;
+  using internal_fixups_rule =
+    array_rule<std::vector<repo::internal_fixup>, internal_fixup, internal_fixup_draft>;
 
 
   //-MARK:external fixup
   /// The destination of the external fixups of a section.
   struct external_fixups_target {
-    not_null<context *> ctxt;
     /// Maps from the name indices in the input to their addresses in the store.
     not_null<string_mapping const *> names;
     not_null<std::vector<repo::external_fixup> *> fixups;
@@ -95,7 +98,7 @@ namespace pstore::exchange::import_ns {
     explicit external_fixup (not_null<external_fixups_target const *> target);
 
     gsl::czstring name () const noexcept override;
-    std::error_code end_object (parse_stack * stack) noexcept override;
+    std::error_code end_object (parse_stack * stack) override;
 
   private:
     external_fixups_target target_;
