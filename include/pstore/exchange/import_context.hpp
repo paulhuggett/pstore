@@ -25,6 +25,7 @@
 #include <list>
 #include <memory>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 // pstore
@@ -117,7 +118,7 @@ namespace pstore {
       /// \param f  The function to be called.
       /// \returns The result of \p f or error::exception_thrown if it threw an exception.
       template <typename Function>
-      std::error_code call_noexcept (Function && f) noexcept {
+      std::error_code call_noexcept (Function && f) noexcept { // NOSONAR: modifies 'exception'
         PSTORE_TRY { return std::forward<Function> (f) (); }
         // clang-format off
         PSTORE_CATCH (..., { // clang-format on
@@ -129,9 +130,7 @@ namespace pstore {
       /// Rethrows an exception kept by call_noexcept(), if there is one.
       void rethrow_exception () {
         if (exception) {
-          std::exception_ptr const ex = std::move (exception);
-          exception = nullptr;
-          std::rethrow_exception (ex);
+          std::rethrow_exception (std::exchange (exception, nullptr));
         }
       }
 

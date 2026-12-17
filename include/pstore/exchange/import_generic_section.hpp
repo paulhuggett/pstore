@@ -161,7 +161,7 @@ namespace pstore::exchange::import_ns {
     if (std::error_code const erc = generic_section_object::end_object (stack)) {
       return erc;
     }
-    return state.ctxt->call_noexcept ([&] () -> std::error_code {
+    return state.ctxt->call_noexcept ([&state] () -> std::error_code {
       if (std::error_code const erc =
             set_section_kind_and_alignment (state.content, state.kind, state.align)) {
         return erc;

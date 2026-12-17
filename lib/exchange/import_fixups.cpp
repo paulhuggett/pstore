@@ -20,7 +20,6 @@
 namespace pstore::exchange::import_ns {
 
   //-MARK:internal fixup
-  // (ctor)
   internal_fixup::internal_fixup (not_null<internal_fixups_target const *> const target)
           : object_rule{{u8"section", &section_},
                         {u8"type", &type_},
@@ -43,7 +42,7 @@ namespace pstore::exchange::import_ns {
       return erc;
     }
     // TODO: validate more values here.
-    return target.ctxt->call_noexcept ([&] () -> std::error_code {
+    return target.ctxt->call_noexcept ([&target, section, type, offset, addend] () -> std::error_code {
       target.fixups->emplace_back (section, static_cast<repo::relocation_type> (type), offset,
                                    addend);
       return {};
@@ -51,7 +50,6 @@ namespace pstore::exchange::import_ns {
   }
 
   //-MARK:external fixup
-  // (ctor)
   external_fixup::external_fixup (not_null<external_fixups_target const *> const target)
           : object_rule{{{u8"name", &name_}, {u8"type", &type_}, {u8"offset", &offset_}},
                         {{u8"is_weak", &is_weak_}, {u8"addend", &addend_}}}
@@ -72,7 +70,7 @@ namespace pstore::exchange::import_ns {
     if (std::error_code const erc = object_rule::end_object (stack)) {
       return erc;
     }
-    return target.ctxt->call_noexcept ([&] () -> std::error_code {
+    return target.ctxt->call_noexcept ([&target, name_index, type, is_weak, offset, addend] () -> std::error_code {
       auto const name = target.names->lookup (name_index);
       if (!name) {
         return name.get_error ();

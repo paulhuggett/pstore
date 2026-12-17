@@ -74,7 +74,7 @@ namespace pstore::exchange::import_ns {
     if (std::error_code const erc = object_rule::end_object (stack)) {
       return erc;
     }
-    return ctxt->call_noexcept ([&] () -> std::error_code {
+    return ctxt->call_noexcept ([content, kind, align, size, out] () -> std::error_code {
       if (std::error_code const erc = set_section_kind_and_alignment (content, kind, align)) {
         return erc;
       }

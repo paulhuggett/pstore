@@ -39,7 +39,7 @@ namespace pstore::exchange::import_ns {
     if (std::error_code const erc = object_rule::end_object (stack)) {
       return erc;
     }
-    return ctxt->call_noexcept ([&] () -> std::error_code {
+    return ctxt->call_noexcept ([ctxt, &id] () -> std::error_code {
       ctxt->db->set_id (id);
       return {};
     });

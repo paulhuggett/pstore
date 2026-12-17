@@ -106,11 +106,6 @@ namespace pstore::exchange::import_ns {
     return uint128::from_hex_string (as_string_view (std::u8string_view{s.data (), s.size ()}));
   }
 
-  //*  _                     _             *
-  //* (_)_ __  _ __  ___ _ _| |_ ___ _ _   *
-  //* | | '  \| '_ \/ _ \ '_|  _/ -_) '_|  *
-  //* |_|_|_|_| .__/\___/_|  \__\___|_|    *
-  //*         |_|                          *
   //-MARK: importer
   /// An importer brings together the import context, the stack of rules which is driven by the
   /// JSON parser, and the parser itself. Its interface follows that of the parser.
@@ -125,8 +120,9 @@ namespace pstore::exchange::import_ns {
     /// \param args  Further arguments to be passed to the constructor of the root rule.
     template <typename... Args>
     explicit importer (not_null<context *> const ctxt, Args &&... args)
-            : importer (std::bool_constant<std::is_constructible_v<Root, not_null<context *>, Args...>>{},
-                        ctxt, std::forward<Args> (args)...) {}
+            : importer (
+                std::bool_constant<std::is_constructible_v<Root, not_null<context *>, Args...>>{},
+                ctxt, std::forward<Args> (args)...) {}
     importer (importer const &) = delete;
     importer (importer &&) noexcept = delete;
 

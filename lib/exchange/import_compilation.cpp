@@ -27,7 +27,6 @@
 namespace pstore::exchange::import_ns {
 
   //-MARK: definition
-  // (ctor)
   definition::definition (not_null<definitions_target const *> const target)
           : object_rule{{{u8"digest", &digest_}, {u8"name", &name_}, {u8"linkage", &linkage_}},
                         {{u8"visibility", &visibility_}}}
@@ -43,7 +42,7 @@ namespace pstore::exchange::import_ns {
     if (std::error_code const erc = object_rule::end_object (stack)) {
       return erc;
     }
-    return target.ctxt->call_noexcept ([&] () -> std::error_code {
+    return target.ctxt->call_noexcept ([&target, &digest_str, name_index, linkage, visibility] () -> std::error_code {
       auto const digest = decode_digest (digest_str);
       if (!digest) {
         return error::bad_digest;
@@ -64,7 +63,6 @@ namespace pstore::exchange::import_ns {
   }
 
   //-MARK: compilation
-  // (ctor)
   compilation::compilation (not_null<context *> const ctxt,
                             not_null<transaction_base *> const transaction,
                             not_null<string_mapping const *> const names,
@@ -88,7 +86,7 @@ namespace pstore::exchange::import_ns {
     if (std::error_code const erc = object_rule::end_object (stack)) {
       return erc;
     }
-    return ctxt->call_noexcept ([&] () -> std::error_code {
+    return ctxt->call_noexcept ([ctxt, transaction, names, &digest, triple_index] () -> std::error_code {
       auto const triple = names->lookup (triple_index);
       if (!triple) {
         return triple.get_error ();
@@ -107,7 +105,6 @@ namespace pstore::exchange::import_ns {
   }
 
   //-MARK: compilations index
-  // (ctor)
   compilations_index::compilations_index (not_null<context *> const ctxt,
                                           not_null<transaction_base *> const transaction,
                                           not_null<string_mapping const *> const names) noexcept

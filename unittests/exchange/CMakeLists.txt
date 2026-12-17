@@ -27,6 +27,7 @@ add_pstore_unit_test (
   test_export_ostream.cpp
   test_fragment.cpp
   test_generic_section.cpp
+  test_importer.cpp
   test_linked_definitions_section.cpp
   test_paths.cpp
   test_root.cpp

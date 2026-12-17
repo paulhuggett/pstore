@@ -67,7 +67,7 @@ namespace pstore::exchange::import_ns {
     if (std::error_code const erc = generic_section_object::end_object (stack)) {
       return erc;
     }
-    return state.ctxt->call_noexcept ([&] () -> std::error_code {
+    return state.ctxt->call_noexcept ([&state, &header_digest] () -> std::error_code {
       std::optional<index::digest> const digest = decode_digest (header_digest);
       if (!digest) {
         return error::bad_digest;

@@ -57,7 +57,7 @@ namespace pstore::exchange::import_ns {
       if (std::error_code const erc = object_rule::end_object (stack)) {
         return erc;
       }
-      return ctxt->call_noexcept ([&] () -> std::error_code {
+      return ctxt->call_noexcept ([value, &compilation_digest, index] () -> std::error_code {
         auto const compilation = decode_digest (compilation_digest);
         if (!compilation) {
           return error::bad_digest;

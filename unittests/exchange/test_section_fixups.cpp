@@ -438,14 +438,14 @@ TEST_F (ExternalFixupMembersImport, Name) {
   // The name key is missing altogether.
   {
     auto const & parser1 =
-      this->parse (R"({ "type":13, "offset":19, "addend":23 })", &db_, imported_names);
+      parse (R"({ "type":13, "offset":19, "addend":23 })", &db_, imported_names);
     EXPECT_TRUE (parser1.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser1.last_error (),
                make_error_code (peejay::rules::error::incomplete_object));
   }
   // The name key has the wrong type.
   {
-    auto const & parser2 = this->parse (R"({ "name":"name", "type":13, "offset":19, "addend":23 })",
+    auto const & parser2 = parse (R"({ "name":"name", "type":13, "offset":19, "addend":23 })",
                                         &db_, imported_names);
     ASSERT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
@@ -454,7 +454,7 @@ TEST_F (ExternalFixupMembersImport, Name) {
   // The name key has a bad value.
   {
     auto const & parser3 =
-      this->parse (R"({ "name":1, "type":13, "offset":19, "addend":23 })", &db_, imported_names);
+      parse (R"({ "name":1, "type":13, "offset":19, "addend":23 })", &db_, imported_names);
     ASSERT_TRUE (parser3.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser3.last_error (),
                make_error_code (pstore::exchange::import_ns::error::no_such_name));
@@ -473,7 +473,7 @@ TEST_F (ExternalFixupMembersImport, Type) {
   // The type key is missing altogether.
   {
     auto const & parser1 =
-      this->parse (R"({ "name":0, "offset":19, "addend":23 })", &db_, imported_names);
+      parse (R"({ "name":0, "offset":19, "addend":23 })", &db_, imported_names);
     EXPECT_TRUE (parser1.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser1.last_error (),
                make_error_code (peejay::rules::error::incomplete_object));
@@ -481,7 +481,7 @@ TEST_F (ExternalFixupMembersImport, Type) {
   // The type key has the wrong type.
   {
     auto const & parser2 =
-      this->parse (R"({ "name":0, "type":true, "offset":19, "addend":23 })", &db_, imported_names);
+      parse (R"({ "name":0, "type":true, "offset":19, "addend":23 })", &db_, imported_names);
     ASSERT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
                make_error_code (peejay::rules::error::unexpected_boolean));
@@ -499,12 +499,12 @@ TEST_F (ExternalFixupMembersImport, IsWeak) {
   // The is_weak key is missing altogether. That's okay: the default is 'false'.
   {
     auto const & parser1 =
-      this->parse (R"({ "name":0, "type":17, "offset":19, "addend":23 })", &db_, imported_names);
+      parse (R"({ "name":0, "type":17, "offset":19, "addend":23 })", &db_, imported_names);
     EXPECT_FALSE (parser1.has_error ()) << "JSON error was: " << parser1.last_error ().message ();
   }
   // The is_weak key has the wrong type.
   {
-    auto const & parser2 = this->parse (
+    auto const & parser2 = parse (
       R"({ "name":0, "type":true, "is_weak":0, offset":19, "addend":23 })", &db_, imported_names);
     ASSERT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
@@ -521,7 +521,7 @@ TEST_F (ExternalFixupMembersImport, Offset) {
   // The offset key is missing altogether.
   {
     auto const & parser1 =
-      this->parse (R"({ "name":0, "type":17, "addend":23 })", &db_, imported_names);
+      parse (R"({ "name":0, "type":17, "addend":23 })", &db_, imported_names);
     EXPECT_TRUE (parser1.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser1.last_error (),
                make_error_code (peejay::rules::error::incomplete_object));
@@ -529,7 +529,7 @@ TEST_F (ExternalFixupMembersImport, Offset) {
   // The offset key has the wrong type.
   {
     auto const & parser2 =
-      this->parse (R"({ "name":0, "type":17, "offset":true, "addend":23 })", &db_, imported_names);
+      parse (R"({ "name":0, "type":17, "offset":true, "addend":23 })", &db_, imported_names);
     EXPECT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
                make_error_code (peejay::rules::error::unexpected_boolean));
@@ -537,7 +537,7 @@ TEST_F (ExternalFixupMembersImport, Offset) {
   // Offset is negative.
   {
     auto const & parser3 =
-      this->parse (R"({ "name":0, "type":17, "offset":-3, "addend":23 })", &db_, imported_names);
+      parse (R"({ "name":0, "type":17, "offset":-3, "addend":23 })", &db_, imported_names);
     EXPECT_TRUE (parser3.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser3.last_error (), make_error_code (peejay::error::number_out_of_range));
   }
@@ -553,7 +553,7 @@ TEST_F (ExternalFixupMembersImport, Addend) {
   {
     external_fixup_collection fixups;
     auto const parser1 =
-      this->parse (R"({ "name":0, "type":17, "offset":19 })", &db_, imported_names, &fixups);
+      parse (R"({ "name":0, "type":17, "offset":19 })", &db_, imported_names, &fixups);
     EXPECT_FALSE (parser1.has_error ()) << "JSON error was: " << parser1.last_error ().message ();
     ASSERT_EQ (fixups.size (), 1U);
     EXPECT_EQ (fixups[0].addend, 0);
@@ -561,7 +561,7 @@ TEST_F (ExternalFixupMembersImport, Addend) {
   // The "addend" key has the wrong type.
   {
     auto const parser2 =
-      this->parse (R"({ "name":0, "type":17, "offset":19, "addend":true })", &db_, imported_names);
+      parse (R"({ "name":0, "type":17, "offset":19, "addend":true })", &db_, imported_names);
     EXPECT_TRUE (parser2.has_error ()) << "Expected the parse to fail";
     EXPECT_EQ (parser2.last_error (),
                make_error_code (peejay::rules::error::unexpected_boolean));
@@ -570,7 +570,7 @@ TEST_F (ExternalFixupMembersImport, Addend) {
 
 TEST_F (ExternalFixupMembersImport, BadMember) {
   pstore::exchange::import_ns::string_mapping imported_names;
-  auto const & parser = this->parse (R"({ "bad":true })", &db_, imported_names);
+  auto const & parser = parse (R"({ "bad":true })", &db_, imported_names);
   EXPECT_TRUE (parser.has_error ()) << "Expected the parse to fail";
   EXPECT_EQ (parser.last_error (),
              make_error_code (peejay::rules::error::unrecognized_property));
