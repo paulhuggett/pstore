@@ -26,5 +26,7 @@ contextBridge.exposeInMainWorld('bridgeAPI', {
             console.log('dark-mode message received')
             document.documentElement.setAttribute('data-theme', message ? 'dark' : 'light');
         })
-    }
+    },
+    // Asks the user what to do about a failed connection. Resolves to true if it should be retried.
+    connectionFailed : () => ipcRenderer.invoke('connection-failed')
 })
