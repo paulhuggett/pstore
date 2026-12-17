@@ -58,3 +58,33 @@ TEST_F (ExchangeRoot, ImportId) {
     << "The file UUID was not preserved by import";
   EXPECT_TRUE (import_db_.get_header ().is_valid ()) << "The file header was not valid";
 }
+
+TEST_F (ExchangeRoot, FailedTransactionIsRolledBack) {
+  using namespace pstore::exchange;
+
+  // The second transaction adds a name and then fails.
+  static constexpr auto json =
+    R"({ "version":1, "id":"7a73d64e-5873-439c-ac8f-2b3a68aebe53", "transactions":[
+      { "names":["first"] }, { "names":["second"], "bad":0 } ] })"sv;
+
+  {
+    import_ns::context ctxt{&import_db_};
+    import_ns::root_importer parser{&ctxt};
+    parser.input (import_ns::as_u8_view (json)).eof ();
+    EXPECT_EQ (parser.last_error (),
+               make_error_code (import_ns::error::unknown_transaction_object_key));
+  }
+
+  // Only the first of the transactions was committed. Look at the store through a new database
+  // instance: import_db_ has cached the index to which the failed transaction added a name.
+  {
+    pstore::database db{import_store_.file ()};
+    db.set_vacuum_mode (pstore::database::vacuum_mode::disabled);
+    EXPECT_EQ (db.get_current_revision (), 1U);
+    auto const names = pstore::index::get_index<pstore::trailer::indices::name> (db);
+    EXPECT_EQ (names->size (), 1U);
+  }
+  // The failed transaction must not continue to hold the lock.
+  auto transaction = begin (import_db_);
+  transaction.rollback ();
+}

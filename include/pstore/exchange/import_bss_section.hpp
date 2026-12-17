@@ -38,21 +38,19 @@ namespace pstore::exchange::import_ns {
   public:
     using value_type = repo::section_content;
 
-    bss_section (not_null<context *> const ctxt, repo::section_kind const kind,
+    bss_section (not_null<context *> const /*ctxt*/, repo::section_kind const kind,
                  not_null<string_mapping const *> const /*names*/,
                  not_null<repo::section_content *> const content,
                  not_null<OutputIterator *> const out)
             : object_rule{{{u8"size", &size_}}, {{u8"align", &align_}}}
-            , ctxt_{ctxt}
             , kind_{kind}
             , content_{content}
             , out_{out} {}
 
     gsl::czstring name () const noexcept override { return "bss section"; }
-    std::error_code end_object (parse_stack * stack) noexcept override;
+    std::error_code end_object (parse_stack * stack) override;
 
   private:
-    not_null<context *> ctxt_;
     repo::section_kind kind_;
     not_null<repo::section_content *> content_;
     not_null<OutputIterator *> out_;
@@ -63,9 +61,8 @@ namespace pstore::exchange::import_ns {
   };
 
   template <typename OutputIterator>
-  std::error_code bss_section<OutputIterator>::end_object (parse_stack * const stack) noexcept {
+  std::error_code bss_section<OutputIterator>::end_object (parse_stack * const stack) {
     // Copy the values that we need: the base class pops this rule if the object is complete.
-    auto * const ctxt = ctxt_.get ();
     auto const kind = kind_;
     auto * const content = content_.get ();
     auto * const out = out_.get ();
@@ -74,15 +71,13 @@ namespace pstore::exchange::import_ns {
     if (std::error_code const erc = object_rule::end_object (stack)) {
       return erc;
     }
-    return ctxt->call_noexcept ([content, kind, align, size, out] () -> std::error_code {
-      if (std::error_code const erc = set_section_kind_and_alignment (content, kind, align)) {
-        return erc;
-      }
-      content->data.resize (size);
-      *out =
-        std::make_unique<repo::section_to_creation_dispatcher<repo::bss_section>::type> (content);
-      return {};
-    });
+    if (std::error_code const erc = set_section_kind_and_alignment (content, kind, align)) {
+      return erc;
+    }
+    content->data.resize (size);
+    *out =
+      std::make_unique<repo::section_to_creation_dispatcher<repo::bss_section>::type> (content);
+    return {};
   }
 
 } // end namespace pstore::exchange::import_ns

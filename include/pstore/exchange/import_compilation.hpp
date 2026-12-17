@@ -77,20 +77,19 @@ namespace pstore::exchange::import_ns {
   };
 
   /// A rule which parses a definition and appends it to the definitions of a compilation.
-  class definition final
-          : public object_rule<3, 1, digest_string_rule, linkage_rule, visibility_rule> {
+  class definition final : public object_rule<3, 1, digest_rule, linkage_rule, visibility_rule> {
   public:
     using value_type = definitions_target;
 
     explicit definition (not_null<definitions_target const *> target);
 
     gsl::czstring name () const noexcept override { return "definition"; }
-    std::error_code end_object (parse_stack * stack) noexcept override;
+    std::error_code end_object (parse_stack * stack) override;
 
   private:
     definitions_target target_;
 
-    digest_string digest_;
+    index::digest digest_;
     std::uint64_t name_ = 0;
     repo::linkage linkage_ = repo::linkage::external;
     /// The visibility is optional, defaulting to "default".
@@ -115,10 +114,9 @@ namespace pstore::exchange::import_ns {
                  not_null<string_mapping const *> names, index::digest const & digest);
 
     gsl::czstring name () const noexcept override { return "compilation"; }
-    std::error_code end_object (parse_stack * stack) noexcept override;
+    std::error_code end_object (parse_stack * stack) override;
 
   private:
-    not_null<context *> ctxt_;
     /// The transaction to which this compilation should be added.
     not_null<transaction_base *> transaction_;
     /// An object for converting string indices in the JSON (such as the triple string)
@@ -129,8 +127,9 @@ namespace pstore::exchange::import_ns {
 
     /// The index of the triple string.
     std::uint64_t triple_ = 0;
-    /// Where the compilation's definitions are stored.
-    definitions_target definitions_;
+    std::vector<repo::definition> definitions_;
+    /// Describes \ref definitions_ to the rules which parse its members.
+    definitions_target definitions_target_;
   };
 
   //-MARK: compilations index

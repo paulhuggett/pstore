@@ -66,7 +66,6 @@ namespace pstore::exchange::import_ns {
       result = "debug line header digest was not found";
       break;
 
-    case error::exception_thrown: result = "an exception was thrown"; break;
     }
     return result;
   }

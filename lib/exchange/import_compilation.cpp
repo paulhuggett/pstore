@@ -32,34 +32,28 @@ namespace pstore::exchange::import_ns {
                         {{u8"visibility", &visibility_}}}
           , target_{*target} {}
 
-  std::error_code definition::end_object (parse_stack * const stack) noexcept {
+  std::error_code definition::end_object (parse_stack * const stack) {
     // Copy the values that we need: the base class pops this rule if the object is complete.
     auto const target = target_;
-    auto const digest_str = digest_;
+    auto const digest = digest_;
     auto const name_index = name_;
     auto const linkage = linkage_;
     auto const visibility = visibility_;
     if (std::error_code const erc = object_rule::end_object (stack)) {
       return erc;
     }
-    return target.ctxt->call_noexcept ([&target, &digest_str, name_index, linkage, visibility] () -> std::error_code {
-      auto const digest = decode_digest (digest_str);
-      if (!digest) {
-        return error::bad_digest;
-      }
-      database & db = *target.ctxt->db;
-      auto const fragments = index::get_index<trailer::indices::fragment> (db);
-      auto const fpos = fragments->find (db, *digest);
-      if (fpos == fragments->end (db)) {
-        return error::no_such_fragment;
-      }
-      auto const name = target.names->lookup (name_index);
-      if (!name) {
-        return name.get_error ();
-      }
-      target.definitions->emplace_back (*digest, fpos->second, *name, linkage, visibility);
-      return {};
-    });
+    database & db = *target.ctxt->db;
+    auto const fragments = index::get_index<trailer::indices::fragment> (db);
+    auto const fpos = fragments->find (db, digest);
+    if (fpos == fragments->end (db)) {
+      return error::no_such_fragment;
+    }
+    auto const name = target.names->lookup (name_index);
+    if (!name) {
+      return name.get_error ();
+    }
+    target.definitions->emplace_back (digest, fpos->second, *name, linkage, visibility);
+    return {};
   }
 
   //-MARK: compilation
@@ -67,41 +61,34 @@ namespace pstore::exchange::import_ns {
                             not_null<transaction_base *> const transaction,
                             not_null<string_mapping const *> const names,
                             index::digest const & digest)
-          : object_rule{{u8"triple", &triple_}, {u8"definitions", &definitions_}}
-          , ctxt_{ctxt}
+          : object_rule{{u8"triple", &triple_}, {u8"definitions", &definitions_target_}}
           , transaction_{transaction}
           , names_{names}
           , digest_{digest}
-          , definitions_{ctxt, names, &ctxt->definitions} {
-    ctxt->definitions.clear ();
-  }
+          , definitions_target_{ctxt, names, &definitions_} {}
 
-  std::error_code compilation::end_object (parse_stack * const stack) noexcept {
-    // Copy the values that we need: the base class pops this rule if the object is complete.
-    auto * const ctxt = ctxt_.get ();
+  std::error_code compilation::end_object (parse_stack * const stack) {
+    // Take the values that we need: the base class pops this rule if the object is complete.
     auto * const transaction = transaction_.get ();
     auto const * const names = names_.get ();
     auto const digest = digest_;
     auto const triple_index = triple_;
+    auto const definitions = std::move (definitions_);
     if (std::error_code const erc = object_rule::end_object (stack)) {
       return erc;
     }
-    return ctxt->call_noexcept ([ctxt, transaction, names, &digest, triple_index] () -> std::error_code {
-      auto const triple = names->lookup (triple_index);
-      if (!triple) {
-        return triple.get_error ();
-      }
-      // Create the compilation record in the store.
-      auto const & definitions = ctxt->definitions;
-      extent<repo::compilation> const compilation_extent = repo::compilation::alloc (
-        *transaction, *triple, std::begin (definitions), std::end (definitions));
+    auto const triple = names->lookup (triple_index);
+    if (!triple) {
+      return triple.get_error ();
+    }
+    // Create the compilation record in the store.
+    extent<repo::compilation> const compilation_extent = repo::compilation::alloc (
+      *transaction, *triple, std::begin (definitions), std::end (definitions));
 
-      // Insert this compilation into the compilations index.
-      auto const compilations =
-        index::get_index<trailer::indices::compilation> (transaction->db ());
-      compilations->insert (*transaction, std::make_pair (digest, compilation_extent));
-      return {};
-    });
+    // Insert this compilation into the compilations index.
+    auto const compilations = index::get_index<trailer::indices::compilation> (transaction->db ());
+    compilations->insert (*transaction, std::make_pair (digest, compilation_extent));
+    return {};
   }
 
   //-MARK: compilations index

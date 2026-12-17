@@ -69,8 +69,7 @@ TEST_F (ExchangeSectionFixups, RoundTripInternalEmpty) {
   // Import the data that we just exported.
   using namespace pstore::exchange::import_ns;
   internal_fixup_collection imported_ifixups;
-  internal_fixups_target target{&ctxt_, &imported_ifixups};
-  auto const parser = parse_with<internal_fixups_rule> (&ctxt_, os.str (), &target);
+  auto const parser = parse_with<internal_fixups_rule> (&ctxt_, os.str (), &imported_ifixups);
 
   // Check the result.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -96,8 +95,7 @@ TEST_F (ExchangeSectionFixups, RoundTripInternalCollection) {
   // Import the data that we just exported.
   using namespace pstore::exchange::import_ns;
   internal_fixup_collection imported_ifixups;
-  internal_fixups_target target{&ctxt_, &imported_ifixups};
-  auto const parser = parse_with<internal_fixups_rule> (&ctxt_, os.str (), &target);
+  auto const parser = parse_with<internal_fixups_rule> (&ctxt_, os.str (), &imported_ifixups);
 
   // Check that we got back what we started with.
   ASSERT_FALSE (parser.has_error ()) << "JSON error was: " << parser.last_error ().message ();
@@ -124,8 +122,7 @@ namespace {
     parse_result parse (std::string const & src,
                         not_null<internal_fixup_collection *> const fixups) {
       using namespace pstore::exchange::import_ns;
-      internal_fixups_target const target{&ctxt_, fixups};
-      return parse_with<internal_fixup> (&ctxt_, src, &target);
+      return parse_with<internal_fixups_rule> (&ctxt_, "[" + src + "]", fixups.get ());
     }
 
     parse_result parse (std::string const & src) {
@@ -313,7 +310,7 @@ TEST_F (ExchangeExternalFixups, ExternalEmpty) {
   // Import the data that we just exported.
   xfixup_collection imported_xfixups;
   import_ns::string_mapping imported_names;
-  import_ns::external_fixups_target target{&ctxt_, &imported_names, &imported_xfixups};
+  import_ns::external_fixups_target target{&imported_names, &imported_xfixups};
   auto const parser = parse_with<import_ns::external_fixups_rule> (&ctxt_, os.str (), &target);
 
   // Check the result.
@@ -379,7 +376,7 @@ TEST_F (ExchangeExternalFixups, RoundTripForTwoFixups) {
     xfixup_collection imported_xfixups;
     imported_xfixups.reserve (2);
 
-    import_ns::external_fixups_target target{&ctxt_, &imported_names, &imported_xfixups};
+    import_ns::external_fixups_target target{&imported_names, &imported_xfixups};
     auto const parser =
       parse_with<import_ns::external_fixups_rule> (&ctxt_, exported_fixups.str (), &target);
 
@@ -412,7 +409,7 @@ namespace {
                                not_null<external_fixup_collection *> const fixups) {
       using namespace pstore::exchange::import_ns;
       context ctxt{db};
-      external_fixups_target const target{&ctxt, &names, fixups};
+      external_fixups_target const target{&names, fixups};
       return parse_with<external_fixup> (&ctxt, src, &target);
     }
 

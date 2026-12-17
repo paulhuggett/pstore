@@ -160,7 +160,7 @@ set (ICUBABY_UNIT_TESTS No CACHE BOOL "Disable icubaby unit tests")
 FetchContent_Declare(
   peejay
   GIT_REPOSITORY https://github.com/paulhuggett/peejay.git
-  GIT_TAG b04419be2022293dd3988564c8aa59196ba51d5e # v2.4
+  GIT_TAG d2a4be8133bd492396049f69119696fc8e4224a8 # v2.5
 )
 FetchContent_MakeAvailable(peejay)
 if (TARGET pj2-dump)
