@@ -375,6 +375,12 @@ namespace pstore {
     /// \returns The address of the newly allocated storage.
     virtual address allocate (std::uint64_t bytes, unsigned align);
 
+    /// \brief Reduces the logical size of the database, discarding the data beyond \p size.
+    ///
+    /// Used to roll back a transaction. Any cached index or index branch which may refer to the
+    /// discarded data is dropped. An index obtained before this call must not be used after it.
+    ///
+    /// \param size  The new logical size of the database in bytes.
     virtual void truncate (std::uint64_t size);
 
     /// Call as part of completing a transaction. We update the database records to that
@@ -480,8 +486,12 @@ namespace pstore {
     static constexpr auto const sync_name_length = std::size_t{20};
 
     /// Clears the index cache: the next time that an index is requested it will be read from
-    /// the disk. Used after a sync() operation has changed the current database view.
-    void clear_index_cache ();
+    /// the disk. Used after a sync() operation has changed the current database view, and by
+    /// truncate() because the indices may hold entries from the transaction that's being rolled
+    /// back.
+    ///
+    /// \note This has no effect on an index which is kept alive by another shared_ptr.
+    void clear_index_cache () noexcept;
 
     /// Returns the lowest address from which a writable pointer can be obtained.
     address first_writable_address () const;

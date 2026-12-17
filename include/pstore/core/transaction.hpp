@@ -61,6 +61,9 @@ namespace pstore {
     transaction_base & commit ();
 
     /// Discards all modifications made to the data store as part of this transaction.
+    ///
+    /// \note An index obtained before the rollback may still hold the discarded entries. It must
+    /// not be used again: call index::get_index() to get a new one.
     transaction_base & rollback () noexcept;
 
 
