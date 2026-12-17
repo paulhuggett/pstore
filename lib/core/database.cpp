@@ -108,7 +108,7 @@ namespace pstore {
 
   // clear index cache
   // ~~~~~~~~~~~~~~~~~
-  void database::clear_index_cache () {
+  void database::clear_index_cache () noexcept {
     for (std::shared_ptr<index::index_base> & index : indices_) {
       index.reset ();
     }
@@ -472,6 +472,9 @@ namespace pstore {
     // The address space beyond 'size' may be reused, so any cached branches built from records
     // there are no longer valid.
     branch_cache_.erase_from (address{size});
+    // Similarly, the indices may contain entries that refer to the discarded data. Unless they're
+    // released, the next commit would write those entries to the store.
+    this->clear_index_cache ();
 
     // Adjust the memory mapped space if necessary.
     storage_.map_bytes (size_.logical_size (), size);

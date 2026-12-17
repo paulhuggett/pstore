@@ -16,13 +16,22 @@
 #include "pstore/core/transaction.hpp"
 
 // Standard library includes
+#include <algorithm>
+#include <functional>
+#include <map>
 #include <mutex>
 #include <numeric>
+#include <string>
+#include <string_view>
+#include <vector>
 
 // 3rd party includes
 #include <gmock/gmock.h>
 
 // Local includes
+#include "pstore/core/hamt_map.hpp"
+#include "pstore/core/index_types.hpp"
+
 #include "empty_store.hpp"
 
 namespace {
@@ -484,4 +493,106 @@ TEST_F (Transaction, GetRwUInt64) {
     transaction.commit ();
   }
   EXPECT_EQ (expected, *db_.getro (extent));
+}
+
+namespace {
+
+  //*  ___     _ _ _             _   ___         _          *
+  //* | _ \___| | | |__  __ _ __| |_|_ _|_ _  __| |_____ __ *
+  //* |   / _ \ | | '_ \/ _` / _| / /| || ' \/ _` / -_) \ / *
+  //* |_|_\___/_|_|_.__/\__,_\__|_\_\___|_||_\__,_\___/_\_\ *
+  //*                                                       *
+  /// Tests that a rolled-back transaction leaves no trace in the indices.
+  class RollbackIndex : public testing::Test {
+  protected:
+    using contents = std::map<std::string, std::string, std::less<>>;
+
+    /// Stores a value and adds it to the write index.
+    static void add (pstore::transaction_base & transaction, std::string const & key,
+                     std::string_view const value) {
+      auto const index =
+        pstore::index::get_index<pstore::trailer::indices::write> (transaction.db ());
+      auto const [ptr, addr] = transaction.alloc_rw<char> (value.size ());
+      std::ranges::copy (value, ptr.get ());
+      index->insert_or_assign (transaction, key, make_extent (addr, value.size ()));
+    }
+
+    /// Checks that the write index holds exactly the \p expected keys and values.
+    static void check (pstore::database const & db, contents const & expected) {
+      auto const index = pstore::index::get_index<pstore::trailer::indices::write> (db);
+      ASSERT_EQ (index->size (), expected.size ());
+      for (auto const & [key, value] : expected) {
+        auto const pos = index->find (db, key);
+        ASSERT_NE (pos, index->end (db)) << "Key \"" << key << "\" was not found";
+        auto const & extent = pos->second;
+        EXPECT_EQ (std::string (db.getro (extent).get (), extent.size), value);
+      }
+      // Walk the index as well: a stale entry need not be reachable by looking up its key.
+      std::vector<std::string> expected_keys;
+      for (auto const & [key, value] : expected) {
+        expected_keys.push_back (key);
+      }
+      std::vector<std::string> keys;
+      for (auto const & [key, extent] : index->make_range (db)) {
+        keys.push_back (key);
+      }
+      EXPECT_THAT (keys, testing::UnorderedElementsAreArray (expected_keys));
+    }
+
+    /// Commits the key "first" then rolls back a transaction which added "second" and replaced
+    /// the value of "first".
+    static void commit_then_rollback (pstore::database & db) {
+      mock_mutex mutex;
+      {
+        auto t1 = begin (db, mock_lock{mutex});
+        add (t1, "first", "AAAAA");
+        t1.commit ();
+      }
+      {
+        auto t2 = begin (db, mock_lock{mutex});
+        add (t2, "first", "XXXXX");
+        add (t2, "second", "BBBBB");
+        t2.rollback ();
+      }
+    }
+
+    in_memory_store store_;
+  };
+
+} // end anonymous namespace
+
+TEST_F (RollbackIndex, SameDatabase) {
+  pstore::database db{store_.file ()};
+  db.set_vacuum_mode (pstore::database::vacuum_mode::disabled);
+  commit_then_rollback (db);
+  check (db, contents{{"first", "AAAAA"}});
+}
+
+TEST_F (RollbackIndex, IndexCreatedByTransaction) {
+  pstore::database db{store_.file ()};
+  db.set_vacuum_mode (pstore::database::vacuum_mode::disabled);
+  {
+    mock_mutex mutex;
+    auto transaction = begin (db, mock_lock{mutex});
+    add (transaction, "first", "AAAAA");
+    // The destructor rolls back an uncommitted transaction.
+  }
+  check (db, contents{});
+}
+
+TEST_F (RollbackIndex, NextCommit) {
+  {
+    pstore::database db{store_.file ()};
+    db.set_vacuum_mode (pstore::database::vacuum_mode::disabled);
+    commit_then_rollback (db);
+
+    mock_mutex mutex;
+    auto t3 = begin (db, mock_lock{mutex});
+    add (t3, "third", "CCCCC");
+    t3.commit ();
+  }
+  // Read the result with a new database instance so that nothing comes from the index cache.
+  pstore::database db{store_.file ()};
+  db.set_vacuum_mode (pstore::database::vacuum_mode::disabled);
+  check (db, contents{{"first", "AAAAA"}, {"third", "CCCCC"}});
 }
