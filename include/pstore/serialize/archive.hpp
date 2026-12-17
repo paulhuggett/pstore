@@ -153,7 +153,8 @@ namespace pstore::serialize::archive {
     /// Must not be used once the stream has been flushed.
 
     /// \param t  The value to be written to the output.
-    template <typename Ty, typename = std::enable_if_t<std::is_standard_layout_v<Ty>>>
+    template <typename Ty>
+      requires std::is_standard_layout_v<Ty>
     auto put (Ty const & t) -> result_type {
       PSTORE_ASSERT (!flushed_);
       result_type r = policy_.put (t);
@@ -168,8 +169,8 @@ namespace pstore::serialize::archive {
     ///
     /// \param sp  The span of values to be written.
     /// \returns The value returned by the archive putn() function.
-    template <typename ElementType, std::ptrdiff_t Extent,
-              typename = std::enable_if_t<std::is_standard_layout_v<ElementType>>>
+    template <typename ElementType, std::ptrdiff_t Extent>
+      requires std::is_standard_layout_v<ElementType>
     auto putn (gsl::span<ElementType, Extent> sp) -> result_type {
       PSTORE_ASSERT (!flushed_);
       auto r = putn_helper::template putn<ElementType, Extent> (policy_, sp);
@@ -231,8 +232,8 @@ namespace pstore::serialize::archive {
     public:
       using result_type = typename policy_type::result_type;
 
-      template <typename ElementType, std::ptrdiff_t Extent,
-                typename = std::enable_if_t<std::is_standard_layout_v<ElementType>>>
+      template <typename ElementType, std::ptrdiff_t Extent>
+        requires std::is_standard_layout_v<ElementType>
       static auto putn (WriterPolicy & policy, gsl::span<ElementType, Extent> span) -> result_type {
         return invoke (policy, span, nullptr);
       }
@@ -277,7 +278,8 @@ namespace pstore::serialize::archive {
       explicit vector_writer_policy (container & bytes) noexcept
               : bytes_ (bytes) {}
 
-      template <typename Ty, typename = std::enable_if_t<std::is_trivially_copyable_v<Ty>>>
+      template <typename Ty>
+        requires std::is_trivially_copyable_v<Ty>
       auto put (Ty const & t) -> result_type {
         auto const old_size = bytes_.size ();
         std::copy (reinterpret_cast<std::byte const *> (&t),
@@ -285,8 +287,8 @@ namespace pstore::serialize::archive {
         return old_size;
       }
 
-      template <typename ElementType, std::ptrdiff_t Extent,
-                typename = std::enable_if_t<std::is_trivially_copyable_v<ElementType>>>
+      template <typename ElementType, std::ptrdiff_t Extent>
+        requires std::is_trivially_copyable_v<ElementType>
       auto putn (gsl::span<ElementType, Extent> sp) -> result_type {
         auto const old_size = bytes_.size ();
         auto const * const first = reinterpret_cast<std::byte const *> (sp.data ());
@@ -440,13 +442,6 @@ namespace pstore::serialize::archive {
     constexpr buffer_writer (std::byte * const first, std::size_t const size)
             : buffer_writer (first, first + size) {}
 
-    /// \brief Constructs a buffer_writer from a pointer to allocated uninitialized
-    /// storage.
-    template <typename T, typename std::enable_if_t<!std::is_same_v<T, buffer_writer> &&
-                                                    std::is_standard_layout_v<T>>>
-    explicit constexpr buffer_writer (T * const t)
-            : buffer_writer (t, sizeof (T)) {}
-
     ~buffer_writer () noexcept override;
 
     buffer_writer & operator= (buffer_writer const &) = delete;
@@ -482,12 +477,13 @@ namespace pstore::serialize::archive {
     class null_policy {
     public:
       using result_type = void_type;
-      template <typename Ty, typename = std::enable_if_t<std::is_standard_layout_v<Ty>>>
+      template <typename Ty>
+        requires std::is_standard_layout_v<Ty>
       auto put (Ty const &) -> result_type {
         return {};
       }
-      template <typename ElementType, std::ptrdiff_t Extent,
-                typename = std::enable_if_t<std::is_standard_layout_v<ElementType>>>
+      template <typename ElementType, std::ptrdiff_t Extent>
+        requires std::is_standard_layout_v<ElementType>
       auto putn (gsl::span<ElementType, Extent>) -> result_type {
         return {};
       }
@@ -532,7 +528,8 @@ namespace pstore::serialize::archive {
 
     /// Reads a single instance of a standard-layout type Ty from the input iterator and
     /// returns the value extracted.
-    template <typename Ty, typename = std::enable_if_t<std::is_standard_layout_v<Ty>>>
+    template <typename Ty>
+      requires std::is_standard_layout_v<Ty>
     void get (Ty & v) {
       for (auto * ptr = reinterpret_cast<std::byte *> (&v);
            ptr != reinterpret_cast<std::byte *> (&v + 1); ptr++, first_++) {
@@ -540,8 +537,8 @@ namespace pstore::serialize::archive {
       }
     }
 
-    template <typename ElementType, std::ptrdiff_t Extent,
-              typename = std::enable_if_t<std::is_standard_layout_v<ElementType>>>
+    template <typename ElementType, std::ptrdiff_t Extent>
+      requires std::is_standard_layout_v<ElementType>
     void getn (gsl::span<ElementType, Extent> const span) {
       auto out = reinterpret_cast<std::byte *> (span.data ());
       auto const * const last = out + span.size_bytes ();
@@ -585,15 +582,16 @@ namespace pstore::serialize::archive {
             , last_ (first + size) {}
 
     /// Constructs the read using a span to define the range.
-    template <typename ElementType, std::ptrdiff_t Extent,
-              typename = std::enable_if_t<std::is_standard_layout_v<ElementType>>>
+    template <typename ElementType, std::ptrdiff_t Extent>
+      requires std::is_standard_layout_v<ElementType>
     explicit buffer_reader (gsl::span<ElementType, Extent> const span) noexcept
             : first_ (reinterpret_cast<std::byte const *> (span.data ()))
             , last_ (first_ + span.size_bytes ()) {}
 
     /// Reads a single instance of a standard-layout type T from the input iterator and
     /// returns the value extracted.
-    template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+    template <typename T>
+      requires std::is_standard_layout_v<T>
     T get () {
       if (first_ + sizeof (T) > last_) {
         raise (std::errc::no_buffer_space, "Attempted to read past the end of a buffer.");

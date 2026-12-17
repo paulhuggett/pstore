@@ -20,13 +20,13 @@
 #define PSTORE_BROKER_COMMAND_HPP
 
 #include <cstring>
+#include <functional>
 
 // pstore includes
 #include "pstore/broker/message_queue.hpp"
 #include "pstore/broker/parser.hpp"
 #include "pstore/brokerface/fifo_path.hpp"
 #include "pstore/brokerface/pubsub.hpp"
-#include "pstore/http/server_status.hpp"
 #include "pstore/os/signal_cv.hpp"
 
 namespace pstore::broker {
@@ -39,14 +39,12 @@ namespace pstore::broker {
   class command_processor {
   public:
     /// \param num_read_threads  The number of threads listening to the command pipe.
-    /// \param http_status  A pointer to an object which can be used to tell the http server
-    ///   to exit.
+    /// \param stop_http  A function which is called to tell the HTTP server to exit.
     /// \param uptime_done  A pointer to a bool which, when set, will tell the
     ///   uptime thread to exit.
     /// \param scavenge_threshold  The time for which messages are
     ///   allowed to wait in the message queue before the scavenger will delete them.
-    command_processor (unsigned num_read_threads,
-                       gsl::not_null<std::optional<http::server_status> *> const http_status,
+    command_processor (unsigned num_read_threads, std::function<void ()> stop_http,
                        gsl::not_null<std::atomic<bool> *> uptime_done,
                        std::chrono::seconds scavenge_threshold);
     // No copying or assignment.
@@ -101,8 +99,8 @@ namespace pstore::broker {
 
     std::atomic<bool> commands_done_{false};
 
-    /// A pointer to an object which can be used to tell the http server to exit.
-    gsl::not_null<std::optional<http::server_status> *> const http_status_;
+    /// Called to tell the HTTP server to exit.
+    std::function<void ()> const stop_http_;
     /// A pointer to a bool which, when set, will tell the uptime thread to exit.
     gsl::not_null<std::atomic<bool> *> uptime_done_;
     /// The time for which messages are allowed to wait in the message queue before the

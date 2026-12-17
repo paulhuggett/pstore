@@ -15,7 +15,12 @@
 //===----------------------------------------------------------------------===//
 const {contextBridge, ipcRenderer} = require ('electron')
 
+// The broker's address is supplied by main.js.
+const brokerSwitch = '--pstore-broker='
+const broker = process.argv.find(arg => arg.startsWith(brokerSwitch)).slice(brokerSwitch.length)
+
 contextBridge.exposeInMainWorld('bridgeAPI', {
+    broker,
     ipcRenderer : () => {
         ipcRenderer.on('dark-mode', (event, message) => {
             console.log('dark-mode message received')

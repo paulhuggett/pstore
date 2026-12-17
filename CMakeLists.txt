@@ -114,6 +114,11 @@ option (PSTORE_NOISY_UNIT_TESTS
 )
 option (PSTORE_WERROR "Compiler warnings are errors")
 option (PSTORE_FUZZTEST "Enable FuzzTest")
+cmake_dependent_option (
+  PSTORE_HTTPD
+  "Build pstore-httpd and the broker's HTTP server (using libwebsockets)"
+  On "PSTORE_EXCEPTIONS" Off
+)
 
 
 if (PSTORE_FUZZTEST)
@@ -317,6 +322,15 @@ endif ()
 if (PSTORE_ENABLE_BROKER)
   list (APPEND LIT_PARAMS --param broker)
 endif ()
+# Add the tests for the HTTP server.
+if (PSTORE_HTTPD)
+  list (APPEND LIT_PARAMS --param httpd)
+  # The tests use the openssl tool to create a certificate.
+  find_program (PSTORE_OPENSSL_EXECUTABLE openssl DOC "The openssl tool's location")
+  if (PSTORE_OPENSSL_EXECUTABLE)
+    list (APPEND LIT_PARAMS --param "openssl=${PSTORE_OPENSSL_EXECUTABLE}")
+  endif ()
+endif ()
 if (PSTORE_IS_INSIDE_LLVM)
   list (APPEND LIT_PARAMS --param is_inside_llvm)
 endif ()
@@ -385,6 +399,9 @@ else ()
   if (PSTORE_ENABLE_BROKER)
     add_dependencies (pstore-system-tests pstore-brokerd)
   endif (PSTORE_ENABLE_BROKER)
+  if (PSTORE_HTTPD)
+    add_dependencies (pstore-system-tests pstore-httpd)
+  endif (PSTORE_HTTPD)
   if (PSTORE_EXAMPLES)
     add_dependencies (pstore-system-tests pstore-examples)
   endif (PSTORE_EXAMPLES)

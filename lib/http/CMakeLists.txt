@@ -1,10 +1,4 @@
 #===- lib/http/CMakeLists.txt ---------------------------------------------===//
-#*   ____ __  __       _        _     _     _        *
-#*  / ___|  \/  | __ _| | _____| |   (_)___| |_ ___  *
-#* | |   | |\/| |/ _` | |/ / _ \ |   | / __| __/ __| *
-#* | |___| |  | | (_| |   <  __/ |___| \__ \ |_\__ \ *
-#*  \____|_|  |_|\__,_|_|\_\___|_____|_|___/\__|___/ *
-#*                                                   *
 #===----------------------------------------------------------------------===//
 #
 # Part of the pstore project, under the Apache License v2.0 with LLVM Exceptions.
@@ -13,104 +7,23 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 #===----------------------------------------------------------------------===//
-include (add_pstore)
-
-set (pstore_http_public_include "${PSTORE_ROOT_DIR}/include/pstore/http")
-set (
-  pstore_http_includes
-  block_for_input.hpp
-  buffered_reader.hpp
-  endian.hpp
-  error.hpp
-  error_reporting.hpp
-  headers.hpp
-  http_date.hpp
-  media_type.hpp
-  net_txrx.hpp
-  query_to_kvp.hpp
-  quit.hpp
-  request.hpp
-  send.hpp
-  serve_dynamic_content.hpp
-  serve_static_content.hpp
-  server.hpp
-  server_status.hpp
-  ws_server.hpp
-  wskey.hpp
-)
-set (
-  pstore_http_lib_src
-  error.cpp
-  error_reporting.cpp
-  headers.cpp
-  http_date.cpp
-  media_type.cpp
-  net_txrx.cpp
-  quit.cpp
-  server.cpp
-  server_status.cpp
-  ws_server.cpp
-  wskey.cpp
-  "${pstore_http_fs_source}"
-)
-
-add_pstore_library (
-  TARGET pstore-http
-  NAME http
-  SOURCES "${pstore_http_lib_src}"
-  HEADER_DIR "${pstore_http_public_include}"
-  INCLUDES "${pstore_http_includes}"
-)
-target_link_libraries (
-  pstore-http PUBLIC icubaby pstore-adt pstore-brokerface pstore-romfs pstore-os
-                     pstore-support
-)
-add_clang_tidy_target (pstore-http)
-
-if (PSTORE_ENABLE_BROKER AND NOT PSTORE_EXCEPTIONS)
-  set (LLVM_REQUIRES_EH Yes)
-  set (LLVM_REQUIRES_RTTI Yes)
-  set (PSTORE_EXCEPTIONS Yes)
+# An HTTP server which is built on libwebsockets. It supports HTTP/1.1, HTTP/2, TLS, and WebSockets.
+if (PSTORE_HTTPD)
+  include (add_pstore)
+  include (clang_tidy)
+  include (libwebsockets)
 
   add_pstore_library (
-    TARGET pstore-http-ex
+    TARGET pstore-http
     NAME http
-    SOURCES "${pstore_http_lib_src}"
-    HEADER_DIR "${pstore_http_public_include}"
-    INCLUDES "${pstore_http_includes}"
-  )
-
-  set (LLVM_REQUIRES_EH No)
-  set (LLVM_REQUIRES_RTTI No)
-  set (PSTORE_EXCEPTIONS No)
-
-  target_link_libraries (
-    pstore-http-ex PUBLIC icubaby pstore-adt-ex pstore-brokerface-ex
-                          pstore-romfs-ex pstore-os-ex pstore-support-ex
-  )
-endif (PSTORE_ENABLE_BROKER AND NOT PSTORE_EXCEPTIONS)
-
-if (PSTORE_BITCODE)
-  add_pstore_library (
-    TARGET pstore-http-bc
-    NAME http
-    SOURCES "${pstore_http_lib_src}"
-    HEADER_DIR "${pstore_http_public_include}"
-    INCLUDES "${pstore_http_includes}"
-  )
-  target_compile_options (
-    pstore-http-bc
-    PRIVATE -emit-llvm -target x86_64-pc-linux-gnu
-            -fsanitize=signed-integer-overflow
-            -fsanitize=unsigned-integer-overflow -fno-threadsafe-statics
-            "-fsanitize-ignorelist=${PSTORE_KLEE_SANITIZER_IGNORELIST}"
-  )
-  set_target_properties (
-    pstore-http-bc PROPERTIES CXX_STANDARD "${pstore_cxx_version}"
-                              CXX_STANDARD_REQUIRED Yes
+    SOURCES http_date.cpp lws_server.cpp media_type.cpp tls_identity.cpp
+    HEADER_DIR "${PSTORE_ROOT_DIR}/include/pstore/http"
+    INCLUDES channel_container.hpp http_date.hpp lws_server.hpp media_type.hpp
+             tls_identity.hpp
   )
   target_link_libraries (
-    pstore-http-bc PUBLIC icubaby pstore-adt-bc pstore-romfs-bc pstore-os-bc
-                          pstore-support-bc
+    pstore-http PUBLIC pstore-brokerface pstore-os pstore-romfs
+                           pstore-support PRIVATE websockets
   )
-endif (PSTORE_BITCODE)
+  add_clang_tidy_target (pstore-http)
+endif ()

@@ -20,11 +20,8 @@
 // standard library
 #include <forward_list>
 #include <numeric>
+#include <ranges>
 #include <stdexcept>
-
-#if __cpp_lib_ranges
-#  include <ranges>
-#endif
 
 // 3rd party
 #include <gmock/gmock.h>
@@ -1219,7 +1216,6 @@ TEST (ArrayVec, InsertPosCountValueEx) {
   EXPECT_EQ (member::instances, 3U);
 }
 
-#if __cpp_lib_ranges
 // Verify that we can use arrayvec<> with ranges algorithms.
 // NOLINTNEXTLINE
 TEST (ArrayVec, RangeReverse) {
@@ -1227,4 +1223,3 @@ TEST (ArrayVec, RangeReverse) {
   std::ranges::reverse (av);
   EXPECT_THAT (av, ElementsAre (3, 2, 1));
 }
-#endif

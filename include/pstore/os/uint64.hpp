@@ -32,8 +32,8 @@
 namespace pstore {
 
 #ifdef _WIN32
-  PSTORE_STATIC_ASSERT (sizeof (DWORD) == sizeof (std::uint32_t));
-  PSTORE_STATIC_ASSERT (std::is_unsigned<DWORD>::value);
+  static_assert (sizeof (DWORD) == sizeof (std::uint32_t));
+  static_assert (std::is_unsigned<DWORD>::value);
 #endif
 
   constexpr auto uint64_high4 (std::uint64_t const v) noexcept -> std::uint32_t {

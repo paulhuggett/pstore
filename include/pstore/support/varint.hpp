@@ -93,13 +93,13 @@ namespace pstore {
       // clang-format off
       switch (bytes) {
       // NOLINTNEXTLINE(bugprone-branch-clone)
-      case 8: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; PSTORE_FALLTHROUGH;
-      case 7: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; PSTORE_FALLTHROUGH;
-      case 6: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; PSTORE_FALLTHROUGH;
-      case 5: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; PSTORE_FALLTHROUGH;
-      case 4: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; PSTORE_FALLTHROUGH;
-      case 3: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; PSTORE_FALLTHROUGH;
-      case 2: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; PSTORE_FALLTHROUGH;
+      case 8: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; [[fallthrough]];
+      case 7: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; [[fallthrough]];
+      case 6: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; [[fallthrough]];
+      case 5: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; [[fallthrough]];
+      case 4: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; [[fallthrough]];
+      case 3: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; [[fallthrough]];
+      case 2: *(out++) = static_cast<std::byte> (x & 0xFFU); x >>= 8U; [[fallthrough]];
       default:
           *(out++) = static_cast<std::byte> (x & 0xFFU);
       }
@@ -141,13 +141,13 @@ namespace pstore {
       // clang-format off
       switch (size) {
       // NOLINTNEXTLINE(bugprone-branch-clone)
-      case 8: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; PSTORE_FALLTHROUGH;
-      case 7: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; PSTORE_FALLTHROUGH;
-      case 6: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; PSTORE_FALLTHROUGH;
-      case 5: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; PSTORE_FALLTHROUGH;
-      case 4: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; PSTORE_FALLTHROUGH;
-      case 3: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; PSTORE_FALLTHROUGH;
-      case 2: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; PSTORE_FALLTHROUGH;
+      case 8: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; [[fallthrough]];
+      case 7: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; [[fallthrough]];
+      case 6: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; [[fallthrough]];
+      case 5: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; [[fallthrough]];
+      case 4: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; [[fallthrough]];
+      case 3: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; [[fallthrough]];
+      case 2: result |= static_cast<std::uint64_t> (*(in++)) << shift; shift += 8; [[fallthrough]];
       default:
           result |= static_cast<std::uint64_t> (*(in++)) << shift;
       }

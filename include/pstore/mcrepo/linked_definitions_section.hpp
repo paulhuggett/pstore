@@ -91,10 +91,9 @@ namespace pstore {
       using iterator = value_type *;
       using const_iterator = value_type const *;
 
-      template <typename Iterator,
-                typename = typename std::enable_if_t<
-                  std::is_same_v<typename std::iterator_traits<Iterator>::value_type, value_type>>>
-      linked_definitions (Iterator begin, Iterator end);
+      template <typename Iterator>
+      linked_definitions (Iterator begin, Iterator end)
+        requires std::is_same_v<typename std::iterator_traits<Iterator>::value_type, value_type>;
 
       linked_definitions (linked_definitions const &) = delete;
       linked_definitions & operator= (linked_definitions const &) = delete;
@@ -159,25 +158,26 @@ namespace pstore {
       value_type definitions_[1];
     };
 
-    PSTORE_STATIC_ASSERT (std::is_standard_layout_v<linked_definitions::value_type>);
-    PSTORE_STATIC_ASSERT (sizeof (linked_definitions::value_type) == 32);
-    PSTORE_STATIC_ASSERT (alignof (linked_definitions::value_type) == 16);
-    PSTORE_STATIC_ASSERT (offsetof (linked_definitions::value_type, compilation) == 0);
-    PSTORE_STATIC_ASSERT (offsetof (linked_definitions::value_type, index) == 16);
-    PSTORE_STATIC_ASSERT (offsetof (linked_definitions::value_type, unused) == 20);
-    PSTORE_STATIC_ASSERT (offsetof (linked_definitions::value_type, pointer) == 24);
+    static_assert (std::is_standard_layout_v<linked_definitions::value_type>);
+    static_assert (sizeof (linked_definitions::value_type) == 32);
+    static_assert (alignof (linked_definitions::value_type) == 16);
+    static_assert (offsetof (linked_definitions::value_type, compilation) == 0);
+    static_assert (offsetof (linked_definitions::value_type, index) == 16);
+    static_assert (offsetof (linked_definitions::value_type, unused) == 20);
+    static_assert (offsetof (linked_definitions::value_type, pointer) == 24);
 
-    template <typename Iterator, typename>
+    template <typename Iterator>
     linked_definitions::linked_definitions (Iterator begin, Iterator end)
+      requires std::is_same_v<typename std::iterator_traits<Iterator>::value_type, value_type>
             : size_{details::udistance (begin, end)} {
       std::copy (begin, end, &definitions_[0]);
 
       unused_ = 0; // to suppress a warning about the field being unused.
-      PSTORE_STATIC_ASSERT (std::is_standard_layout_v<linked_definitions>);
-      PSTORE_STATIC_ASSERT (alignof (linked_definitions) == 16);
-      PSTORE_STATIC_ASSERT (offsetof (linked_definitions, size_) == 0);
-      PSTORE_STATIC_ASSERT (offsetof (linked_definitions, unused_) == 8);
-      PSTORE_STATIC_ASSERT (offsetof (linked_definitions, definitions_) == 16);
+      static_assert (std::is_standard_layout_v<linked_definitions>);
+      static_assert (alignof (linked_definitions) == 16);
+      static_assert (offsetof (linked_definitions, size_) == 0);
+      static_assert (offsetof (linked_definitions, unused_) == 8);
+      static_assert (offsetof (linked_definitions, definitions_) == 16);
     }
 
 
@@ -250,7 +250,7 @@ namespace pstore {
       container<std::uint8_t> payload () const final { error (); }
 
     private:
-      PSTORE_NO_RETURN void error () const;
+      [[noreturn]] void error () const;
       linked_definitions const & d_;
     };
 

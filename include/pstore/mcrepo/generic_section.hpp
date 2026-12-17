@@ -20,6 +20,7 @@
 #define PSTORE_MCREPO_GENERIC_SECTION_HPP
 
 #include <algorithm>
+#include <concepts>
 #include <memory>
 #include <cstring>
 
@@ -272,8 +273,7 @@ namespace pstore {
 
       /// A helper function which returns the distance between two iterators,
       /// clamped to the maximum range of IntType.
-      template <typename IntType, typename Iterator,
-                typename = typename std::enable_if_t<std::is_unsigned_v<IntType>>>
+      template <std::unsigned_integral IntType, typename Iterator>
       static IntType set_size (Iterator first, Iterator last);
 
       /// Calculates the size of a region in the section including any necessary
@@ -298,18 +298,17 @@ namespace pstore {
       align_ = bit_count::ctz (align);
       num_ifixups_ = std::uint32_t{0};
 
-      PSTORE_STATIC_ASSERT (std::is_standard_layout<generic_section>::value);
+      static_assert (std::is_standard_layout<generic_section>::value);
 
-      PSTORE_STATIC_ASSERT (offsetof (generic_section, field32_) == 0);
-      PSTORE_STATIC_ASSERT (offsetof (generic_section, align_) ==
-                            offsetof (generic_section, field32_));
-      PSTORE_STATIC_ASSERT (offsetof (generic_section, num_ifixups_) ==
-                            offsetof (generic_section, field32_));
+      static_assert (offsetof (generic_section, field32_) == 0);
+      static_assert (offsetof (generic_section, align_) == offsetof (generic_section, field32_));
+      static_assert (offsetof (generic_section, num_ifixups_) ==
+                     offsetof (generic_section, field32_));
 
-      PSTORE_STATIC_ASSERT (offsetof (generic_section, num_xfixups_) == 4);
-      PSTORE_STATIC_ASSERT (offsetof (generic_section, data_size_) == 8);
-      PSTORE_STATIC_ASSERT (sizeof (generic_section) == 16);
-      PSTORE_STATIC_ASSERT (alignof (generic_section) == 8);
+      static_assert (offsetof (generic_section, num_xfixups_) == 4);
+      static_assert (offsetof (generic_section, data_size_) == 8);
+      static_assert (sizeof (generic_section) == 16);
+      static_assert (alignof (generic_section) == 8);
 #ifndef NDEBUG
       auto * const start = reinterpret_cast<std::uint8_t const *> (this);
 #endif
@@ -337,7 +336,7 @@ namespace pstore {
 
     // set size
     // ~~~~~~~~
-    template <typename IntType, typename Iterator, typename>
+    template <std::unsigned_integral IntType, typename Iterator>
     inline IntType generic_section::set_size (Iterator first, Iterator last) {
       auto const size = std::distance (first, last);
       if (size <= 0) {

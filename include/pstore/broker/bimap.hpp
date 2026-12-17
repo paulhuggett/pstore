@@ -171,11 +171,11 @@ namespace pstore::broker {
   // ~~~~~~~
   template <typename L, typename R, typename Lcmp, typename Rcmp>
   bool bimap<L, R, Lcmp, Rcmp>::presentl (L const & l) const {
-    return left_.find (l) != left_.end ();
+    return left_.contains (l);
   }
   template <typename L, typename R, typename Lcmp, typename Rcmp>
   bool bimap<L, R, Lcmp, Rcmp>::presentr (R const & r) const {
-    return right_.find (r) != right_.end ();
+    return right_.contains (r);
   }
 
 

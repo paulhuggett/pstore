@@ -28,6 +28,7 @@
 #include "pstore/adt/chunked_sequence.hpp"
 #include "pstore/core/db_archive.hpp"
 #include "pstore/core/delta_policy.hpp"
+#include "pstore/support/bit_count.hpp"
 
 namespace pstore {
   class transaction_base;
@@ -41,19 +42,7 @@ namespace pstore {
       /// branch can carry.
       constexpr auto const hash_size = sizeof (hash_type) * 8;
 
-      /// A function to compute the number of set bits in a value. An alternative to the
-      /// bit_count::pop_count() function that is normally used because some versions of that
-      /// implementation may not be constexpr.
-      ///
-      /// \tparam T An unsigned integer type.
-      /// \param x A value whose population count is to be returned.
-      /// \return The population count of \p x.
-      template <typename T, typename = typename std::enable_if_t<std::is_unsigned_v<T>>>
-      constexpr unsigned cx_pop_count (T const x) noexcept {
-        return x == 0U ? 0U : (x & 1U) + cx_pop_count (x >> 1U);
-      }
-
-      constexpr unsigned hash_index_bits = cx_pop_count (hash_size - 1);
+      constexpr unsigned hash_index_bits = bit_count::pop_count (hash_size - 1);
       constexpr unsigned max_hash_bits = (hash_size + 7) / hash_index_bits * hash_index_bits;
       constexpr unsigned hash_index_mask = (1U << hash_index_bits) - 1U;
       constexpr unsigned max_branch_depth = max_hash_bits / hash_index_bits;
@@ -101,10 +90,10 @@ namespace pstore {
       address root;
     };
 
-    PSTORE_STATIC_ASSERT (sizeof (header_block) == 24);
-    PSTORE_STATIC_ASSERT (offsetof (header_block, signature) == 0);
-    PSTORE_STATIC_ASSERT (offsetof (header_block, size) == 8);
-    PSTORE_STATIC_ASSERT (offsetof (header_block, root) == 16);
+    static_assert (sizeof (header_block) == 24);
+    static_assert (offsetof (header_block, signature) == 0);
+    static_assert (offsetof (header_block, size) == 8);
+    static_assert (offsetof (header_block, root) == 16);
 
     namespace details {
 
@@ -132,17 +121,13 @@ namespace pstore {
       /// node) is carried externally.
       union index_pointer {
         constexpr index_pointer () noexcept {
-          // A belt-and-braces runtime check for cases where pop_count() can't be
-          // constexpr.
-          PSTORE_ASSERT (hash_index_bits == bit_count::pop_count (hash_size - 1));
-
-          PSTORE_STATIC_ASSERT (sizeof (index_pointer) == 8);
-          PSTORE_STATIC_ASSERT (alignof (index_pointer) == 8);
-          PSTORE_STATIC_ASSERT (offsetof (index_pointer, addr_) == 0);
-          PSTORE_STATIC_ASSERT (sizeof (branch_) == sizeof (addr_));
-          PSTORE_STATIC_ASSERT (offsetof (index_pointer, branch_) == 0);
-          PSTORE_STATIC_ASSERT (sizeof (linear_) == sizeof (addr_));
-          PSTORE_STATIC_ASSERT (offsetof (index_pointer, linear_) == 0);
+          static_assert (sizeof (index_pointer) == 8);
+          static_assert (alignof (index_pointer) == 8);
+          static_assert (offsetof (index_pointer, addr_) == 0);
+          static_assert (sizeof (branch_) == sizeof (addr_));
+          static_assert (offsetof (index_pointer, branch_) == 0);
+          static_assert (sizeof (linear_) == sizeof (addr_));
+          static_assert (offsetof (index_pointer, linear_) == 0);
         }
         constexpr explicit index_pointer (address const a) noexcept
                 : addr_{a} {}
@@ -236,28 +221,28 @@ namespace pstore {
 
         /// Returns the address with the tag bits removed. The delta bit is stripped only from
         /// branch addresses: a leaf address is 4-byte aligned and bit 2 is part of the address.
-        template <typename T, typename = typename std::enable_if_t<
-                                is_any_of<T, branch, branch_delta, linear_node>::value>>
+        template <typename T>
+          requires is_any_of<T, branch, branch_delta, linear_node>::value
         [[nodiscard]] typed_address<T> untag_address () const noexcept {
           auto const a = to_address ().absolute ();
           // If branch_bit is set, shift it into the delta_bit position to form the mask.
-          PSTORE_STATIC_ASSERT (delta_bit == branch_bit << 2U);
+          static_assert (delta_bit == branch_bit << 2U);
           auto const mask = static_cast<std::uint64_t> (branch_bit) | ((a & branch_bit) << 2U);
           return typed_address<T>::make (a & ~mask);
         }
 
-        template <typename Ptr,
-                  typename = typename std::enable_if_t<is_any_of<
-                    typename std::pointer_traits<Ptr>::element_type, branch, linear_node>::value>>
+        template <typename Ptr>
+          requires is_any_of<typename std::pointer_traits<Ptr>::element_type, branch,
+                             linear_node>::value
         [[nodiscard]] Ptr untag () const noexcept {
           return reinterpret_cast<Ptr> (reinterpret_cast<std::uintptr_t> (branch_) & ~branch_bit &
                                         ~heap_bit);
         }
 
       private:
-        template <typename Ptr,
-                  typename = typename std::enable_if_t<is_any_of<
-                    typename std::pointer_traits<Ptr>::element_type, branch, linear_node>::value>>
+        template <typename Ptr>
+          requires is_any_of<typename std::pointer_traits<Ptr>::element_type, branch,
+                             linear_node>::value
         [[nodiscard]] static Ptr tag (Ptr t) noexcept {
           return reinterpret_cast<Ptr> (reinterpret_cast<std::uintptr_t> (t) | branch_bit |
                                         heap_bit);
@@ -473,9 +458,8 @@ namespace pstore {
         /// position within the linear node instance of the child record. If not found,
         /// returns the pair index_pointer (), details::not_found.
 
-        template <
-          typename KeyType, typename OtherKeyType, typename KeyEqual,
-          typename = typename std::enable_if_t<serialize::is_compatible_v<KeyType, OtherKeyType>>>
+        template <typename KeyType, typename OtherKeyType, typename KeyEqual>
+          requires serialize::is_compatible_v<KeyType, OtherKeyType>
         auto lookup (database const & db, OtherKeyType const & key, KeyEqual equal) const
           -> std::pair<index_pointer const, std::size_t>;
 
@@ -519,7 +503,8 @@ namespace pstore {
 
       // lookup
       // ~~~~~~
-      template <typename KeyType, typename OtherKeyType, typename KeyEqual, typename>
+      template <typename KeyType, typename OtherKeyType, typename KeyEqual>
+        requires serialize::is_compatible_v<KeyType, OtherKeyType>
       auto linear_node::lookup (database const & db, OtherKeyType const & key, KeyEqual equal) const
         -> std::pair<index_pointer const, std::size_t> {
         // Linear search. TODO: perhaps we should sort the nodes and use a binary
@@ -573,8 +558,8 @@ namespace pstore {
         /// \param other A existing branch whose contents are copied into the newly
         ///   allocated instance.
         /// \returns A new instance of branch which is owned by *container.
-        template <typename SequenceContainer, typename = typename std::enable_if_t<std::is_same_v<
-                                                typename SequenceContainer::value_type, branch>>>
+        template <typename SequenceContainer>
+          requires std::is_same_v<typename SequenceContainer::value_type, branch>
         [[nodiscard]] static branch * allocate (SequenceContainer * const container,
                                                 branch const & other) {
           return &container->emplace_back (other);
@@ -588,8 +573,8 @@ namespace pstore {
         /// \param leaf The child of the newly allocated branch.
         /// \param hash The hash associated with the child node.
         /// \returns A new instance of branch which is owned by *container.
-        template <typename SequenceContainer, typename = typename std::enable_if_t<std::is_same_v<
-                                                typename SequenceContainer::value_type, branch>>>
+        template <typename SequenceContainer>
+          requires std::is_same_v<typename SequenceContainer::value_type, branch>
         [[nodiscard]] static branch * allocate (SequenceContainer * container,
                                                 index_pointer const & leaf, hash_type const hash) {
           return &container->emplace_back (leaf, hash);
@@ -605,8 +590,8 @@ namespace pstore {
         /// \param existing_hash  The hash associated with the \p existing_leaf node.
         /// \param new_hash  The hash associated with the \p new_leaf node.
         /// \returns A new instance of branch which is owned by *container.
-        template <typename SequenceContainer, typename = typename std::enable_if_t<std::is_same_v<
-                                                typename SequenceContainer::value_type, branch>>>
+        template <typename SequenceContainer>
+          requires std::is_same_v<typename SequenceContainer::value_type, branch>
         [[nodiscard]] static branch *
         allocate (SequenceContainer * container, index_pointer const & existing_leaf,
                   index_pointer const & new_leaf, hash_type const existing_hash,
@@ -660,8 +645,8 @@ namespace pstore {
         /// \param b  A read-only instance of a branch. If the \p node
         ///   parameter is in-store then a copy of this value is placed on the heap.
         /// \result  See above.
-        template <typename SequenceContainer, typename = typename std::enable_if_t<std::is_same_v<
-                                                typename SequenceContainer::value_type, branch>>>
+        template <typename SequenceContainer>
+          requires std::is_same_v<typename SequenceContainer::value_type, branch>
         static branch * make_writable (SequenceContainer * const container,
                                        index_pointer const node, branch const & b) {
           if (node.is_heap ()) {

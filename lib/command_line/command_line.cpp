@@ -64,18 +64,6 @@ namespace pstore::command_line {
   namespace details {
 
 
-    // starts with
-    // ~~~~~~~~~~~
-    bool starts_with (std::string const & s, gsl::czstring prefix) {
-      auto const end = std::end (s);
-      for (auto it = std::begin (s); *prefix != '\0' && it != end; ++it, ++prefix) {
-        if (*it != *prefix) {
-          return false;
-        }
-      }
-      return *prefix == '\0';
-    }
-
     // argument is positional
     // ~~~~~~~~~~~~~~~~~~~~~~
     bool argument_is_positional (std::string const & arg_name) {
@@ -105,7 +93,7 @@ namespace pstore::command_line {
       static constexpr auto double_dash_len = std::string::size_type{2};
 
       std::optional<std::string> value;
-      if (starts_with (arg, double_dash)) {
+      if (arg.starts_with (double_dash)) {
         std::size_t const equal_pos = arg.find ('=', double_dash_len);
         if (equal_pos == std::string::npos) {
           arg.erase (0U, double_dash_len);
@@ -115,7 +103,7 @@ namespace pstore::command_line {
           arg = arg.substr (double_dash_len, equal_pos - double_dash_len);
         }
       } else {
-        PSTORE_ASSERT (starts_with (arg, "-"));
+        PSTORE_ASSERT (arg.starts_with ('-'));
         arg.erase (0U, 1U);
       }
       return std::make_tuple (arg, value);

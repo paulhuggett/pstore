@@ -195,7 +195,8 @@ namespace pstore {
     /// \tparam T  The data type to be loaded.
     /// \param ex The extent of of the data to be loaded.
     /// \return A read-only pointer to the loaded data.
-    template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+    template <typename T>
+      requires std::is_standard_layout_v<T>
     std::shared_ptr<T const> getro (extent<T> const & ex) const;
 
     /// Load a block of data starting at the address and size specified by \p ex and return an
@@ -204,7 +205,8 @@ namespace pstore {
     /// \tparam T  The data type to be loaded.
     /// \param ex The extent of of the data to be loaded.
     /// \return A read-only pointer to the loaded data.
-    template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+    template <typename T>
+      requires std::is_standard_layout_v<T>
     unique_pointer<T const> getrou (extent<T> const & ex) const;
 
     /// Returns a shared-pointer to a immutable instance of type T.
@@ -212,7 +214,8 @@ namespace pstore {
     /// \tparam T  The type to be loaded. Must be standard-layout.
     /// \param addr The address at which the data begins.
     /// \return A read-only pointer to the loaded data.
-    template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+    template <typename T>
+      requires std::is_standard_layout_v<T>
     std::shared_ptr<T const> getro (typed_address<T> const addr) const {
       return this->getro (addr, std::size_t{1});
     }
@@ -222,7 +225,8 @@ namespace pstore {
     /// \tparam T  The type to be loaded. Must be standard-layout.
     /// \param addr The address at which the data begins.
     /// \return A read-only pointer to the loaded data.
-    template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+    template <typename T>
+      requires std::is_standard_layout_v<T>
     unique_pointer<T const> getrou (typed_address<T> const addr) const {
       return this->getrou (addr, std::size_t{1});
     }
@@ -233,7 +237,8 @@ namespace pstore {
     /// \param addr The address at which the data begins.
     /// \param elements The number of elements in the T[] array.
     /// \return A read-only pointer to the loaded data.
-    template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+    template <typename T>
+      requires std::is_standard_layout_v<T>
     std::shared_ptr<T const> getro (typed_address<T> const addr, std::size_t const elements) const {
       if (addr.to_address ().absolute () % alignof (T) != 0) {
         raise (error_code::bad_alignment);
@@ -248,7 +253,8 @@ namespace pstore {
     /// \param addr The address at which the data begins.
     /// \param elements The number of elements in the T[] array.
     /// \return A read-only pointer to the loaded data.
-    template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+    template <typename T>
+      requires std::is_standard_layout_v<T>
     unique_pointer<T const> getrou (typed_address<T> const addr, std::size_t const elements) const;
     ///@}
 
@@ -272,7 +278,8 @@ namespace pstore {
     ///
     /// \param ex The extent of the data.
     /// \return A mutable pointer to the loaded data.
-    template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+    template <typename T>
+      requires std::is_standard_layout_v<T>
     std::shared_ptr<T> getrw (extent<T> const & ex) {
       if (ex.addr.to_address ().absolute () % alignof (T) != 0) {
         raise (error_code::bad_alignment);
@@ -287,7 +294,8 @@ namespace pstore {
     ///
     /// \param addr The address at which the data begins.
     /// \return A mutable pointer to the loaded data.
-    template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+    template <typename T>
+      requires std::is_standard_layout_v<T>
     std::shared_ptr<T> getrw (typed_address<T> addr) {
       return this->getrw<T> (addr, std::size_t{1});
     }
@@ -297,7 +305,8 @@ namespace pstore {
     /// \param addr The address at which the data begins.
     /// \param elements The number of elements in the T[] array.
     /// \return A mutable pointer to the loaded data.
-    template <typename T, typename = std::enable_if_t<std::is_standard_layout_v<T>>>
+    template <typename T>
+      requires std::is_standard_layout_v<T>
     std::shared_ptr<T> getrw (typed_address<T> const addr, std::size_t const elements) {
       if (addr.to_address ().absolute () % alignof (T) != 0) {
         raise (error_code::bad_alignment);
@@ -552,7 +561,8 @@ namespace pstore {
 
   // getro
   // ~~~~~
-  template <typename T, typename>
+  template <typename T>
+    requires std::is_standard_layout_v<T>
   std::shared_ptr<T const> database::getro (extent<T> const & ex) const {
     if (ex.addr.to_address ().absolute () % alignof (T) != 0) {
       raise (error_code::bad_alignment);
@@ -565,7 +575,8 @@ namespace pstore {
 
   // getrou
   // ~~~~~~
-  template <typename T, typename>
+  template <typename T>
+    requires std::is_standard_layout_v<T>
   auto database::getrou (extent<T> const & ex) const -> unique_pointer<T const> {
     if (ex.addr.to_address ().absolute () % alignof (T) != 0) {
       raise (error_code::bad_alignment);
@@ -575,7 +586,8 @@ namespace pstore {
     return unique_pointer_cast<T const> (this->getrou (ex.addr.to_address (), ex.size));
   }
 
-  template <typename T, typename>
+  template <typename T>
+    requires std::is_standard_layout_v<T>
   auto database::getrou (typed_address<T> const addr, std::size_t const elements) const
     -> unique_pointer<T const> {
     if (addr.to_address ().absolute () % alignof (T) != 0) {

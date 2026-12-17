@@ -33,16 +33,28 @@ else ()
   set (LLVM_REQUIRES_RTTI Yes)
   set (PSTORE_EXCEPTIONS Yes)
 
-  set (pstore_http_fs_source "${CMAKE_CURRENT_BINARY_DIR}/fs.cpp")
+  # The "pstore_broker_http" variables are also used by the Windows service.
+  if (PSTORE_HTTPD)
+    set (pstore_http_fs_source "${CMAKE_CURRENT_BINARY_DIR}/fs.cpp")
+    set (pstore_broker_http_source http_server.cpp)
+    set (pstore_broker_http_library pstore-http)
+  else ()
+    message (STATUS "pstore broker has no HTTP server (PSTORE_HTTPD)")
+    set (pstore_http_fs_source)
+    set (pstore_broker_http_source http_server_none.cpp)
+    set (pstore_broker_http_library)
+  endif ()
 
   add_pstore_tool (
     pstore-brokerd
+    http_server.hpp
+    "${pstore_broker_http_source}"
     main.cpp
     run_broker.cpp
     run_broker.hpp
     switches.cpp
     switches.hpp
-    "${pstore_http_fs_source}"
+    ${pstore_http_fs_source}
   )
 
   set (LLVM_REQUIRES_EH ${old_llvm_requires_eh})
@@ -54,24 +66,28 @@ else ()
   else ()
     target_link_libraries (pstore-brokerd PUBLIC pstore-command-line-ex)
   endif ()
-  target_link_libraries (pstore-brokerd PUBLIC pstore-broker)
+  target_link_libraries (
+    pstore-brokerd PUBLIC pstore-broker ${pstore_broker_http_library}
+  )
 
   add_clang_tidy_target (pstore-brokerd)
   run_pstore_unit_test (pstore-brokerd pstore-brokerface-unit-tests)
   run_pstore_unit_test (pstore-brokerd pstore-broker-unit-tests)
 
-  # Run pstore-genromfs to create the structures for the HTTP server's built-in
-  # file system.
-  add_custom_command (
-    COMMENT
-      "genromfs from ${CMAKE_CURRENT_SOURCE_DIR}/html to ${pstore_http_fs_source}"
-    COMMAND pstore-genromfs --var "::fs" "${CMAKE_CURRENT_SOURCE_DIR}/html" >
-            "${pstore_http_fs_source}"
-    OUTPUT "${pstore_http_fs_source}"
-    DEPENDS pstore-genromfs
-    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
-    VERBATIM
-  )
+  if (PSTORE_HTTPD)
+    # Run pstore-genromfs to create the structures for the HTTP server's built-in
+    # file system.
+    add_custom_command (
+      COMMENT
+        "genromfs from ${CMAKE_CURRENT_SOURCE_DIR}/html to ${pstore_http_fs_source}"
+      COMMAND pstore-genromfs --var "::fs" "${CMAKE_CURRENT_SOURCE_DIR}/html" >
+              "${pstore_http_fs_source}"
+      OUTPUT "${pstore_http_fs_source}"
+      DEPENDS pstore-genromfs
+      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+      VERBATIM
+    )
+  endif ()
 
   add_subdirectory (service)
 endif ()

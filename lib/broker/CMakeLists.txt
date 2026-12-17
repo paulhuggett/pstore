@@ -72,7 +72,7 @@ else ()
     )
     target_link_libraries (
       pstore-broker PUBLIC peejay pstore-adt-ex pstore-brokerface-ex
-                           pstore-http-ex pstore-os-ex pstore-support-ex
+                           pstore-os-ex pstore-support-ex
     )
     set (LLVM_REQUIRES_EH No)
     set (LLVM_REQUIRES_RTTI No)
@@ -86,8 +86,8 @@ else ()
       INCLUDES "${pstore_broker_includes}"
     )
     target_link_libraries (
-      pstore-broker PUBLIC peejay pstore-adt pstore-brokerface pstore-http
-                           pstore-os pstore-support
+      pstore-broker PUBLIC peejay pstore-adt pstore-brokerface pstore-os
+                           pstore-support
     )
   endif (NOT PSTORE_EXCEPTIONS)
 

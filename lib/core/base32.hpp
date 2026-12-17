@@ -33,7 +33,7 @@ namespace pstore::base32 {
   /// the resulting output has the least significant digit first.
   template <typename IntType, typename OutputIterator>
   OutputIterator convert (IntType val, OutputIterator out) {
-    PSTORE_STATIC_ASSERT (std::is_unsigned<IntType>::value);
+    static_assert (std::is_unsigned<IntType>::value);
     constexpr auto mask = (1U << 5) - 1U;
     PSTORE_ASSERT (mask == alphabet.size () - 1U);
     do {

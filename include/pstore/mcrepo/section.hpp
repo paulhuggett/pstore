@@ -16,6 +16,7 @@
 #ifndef PSTORE_MCREPO_SECTION_HPP
 #define PSTORE_MCREPO_SECTION_HPP
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -105,7 +106,7 @@ namespace pstore {
       /// \param a  The value to be aligned.
       /// \returns The value closest to but greater than or equal to \p a which is correctly
       /// aligned for an instance of the type used for an instance of this section kind.
-      template <typename IntType, typename = std::enable_if_t<std::is_unsigned_v<IntType>>>
+      template <std::unsigned_integral IntType>
       std::size_t aligned (IntType a) const {
         static_assert (sizeof (std::uintptr_t) >= sizeof (IntType),
                        "sizeof uintptr_t must be at least sizeof IntType");

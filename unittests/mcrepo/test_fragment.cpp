@@ -63,10 +63,9 @@ namespace {
                             pstore::make_pointee_adaptor (fdata.end ()));
   }
 
-  template <typename SectionIterator, typename DefinitionIterator,
-            typename = std::enable_if_t<
-              std::is_same_v<typename std::iterator_traits<DefinitionIterator>::value_type,
-                             pstore::repo::linked_definitions::value_type>>>
+  template <typename SectionIterator, typename DefinitionIterator>
+    requires std::is_same_v<typename std::iterator_traits<DefinitionIterator>::value_type,
+                            pstore::repo::linked_definitions::value_type>
   pstore::extent<fragment> build_fragment (transaction & transaction, SectionIterator section_begin,
                                            SectionIterator section_end,
                                            DefinitionIterator definition_begin,

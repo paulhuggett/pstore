@@ -27,6 +27,7 @@
 // standard library
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <ranges>
 #include <string_view>
@@ -140,7 +141,7 @@ namespace pstore::exchange::import_ns {
     /// \returns *this.
     template <typename Range>
     importer & input (Range && src) {
-      parser_.input (std::forward<Range> (src));
+      parser_->input (std::forward<Range> (src));
       ctxt_->rethrow_exception ();
       return *this;
     }
@@ -148,37 +149,47 @@ namespace pstore::exchange::import_ns {
     /// is propagated to the caller.
     /// \returns *this.
     importer & eof () {
-      parser_.eof ();
+      parser_->eof ();
       ctxt_->rethrow_exception ();
       return *this;
     }
 
-    [[nodiscard]] bool has_error () const noexcept { return parser_.has_error (); }
+    [[nodiscard]] bool has_error () const noexcept { return parser_->has_error (); }
     [[nodiscard]] std::error_code const & last_error () const noexcept {
-      return parser_.last_error ();
+      return parser_->last_error ();
     }
     /// \returns The position in the input of the most recently processed code unit.
-    [[nodiscard]] auto input_pos () const noexcept { return parser_.input_pos (); }
+    [[nodiscard]] auto input_pos () const noexcept { return parser_->input_pos (); }
     /// \returns The position in the input of the most recently matched token.
-    [[nodiscard]] auto pos () const noexcept { return parser_.pos (); }
+    [[nodiscard]] auto pos () const noexcept { return parser_->pos (); }
 
   private:
     using rules_type = peejay::rules::context<json_policies, Root>;
+    using backend_type = peejay::rules::backend<json_policies>;
+    using parser_type = peejay::parser<backend_type>;
+
+    /// Equivalent to rules->make_parser() except that the parser is constructed directly on the
+    /// heap, without a temporary on the stack.
+    static std::unique_ptr<parser_type> make_parser (not_null<rules_type *> const rules) {
+      return std::make_unique<parser_type> (backend_type{rules.get ()});
+    }
 
     template <typename... Args>
     importer (std::true_type, not_null<context *> const ctxt, Args &&... args)
             : ctxt_{ctxt}
             , rules_{ctxt, std::forward<Args> (args)...}
-            , parser_{rules_.make_parser ()} {}
+            , parser_{make_parser (&rules_)} {}
     template <typename... Args>
     importer (std::false_type, not_null<context *> const ctxt, Args &&... args)
             : ctxt_{ctxt}
             , rules_{std::forward<Args> (args)...}
-            , parser_{rules_.make_parser ()} {}
+            , parser_{make_parser (&rules_)} {}
 
     not_null<context *> ctxt_;
     rules_type rules_;
-    decltype (std::declval<rules_type &> ().make_parser ()) parser_;
+    /// The parser holds a buffer large enough for the longest string that json_policies allows
+    /// (64KiB): too much for the stack.
+    std::unique_ptr<parser_type> parser_;
   };
 
 } // end namespace pstore::exchange::import_ns

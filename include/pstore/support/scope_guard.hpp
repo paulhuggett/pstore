@@ -17,6 +17,7 @@
 #define PSTORE_SUPPORT_SCOPE_GUARD_HPP
 
 #include <algorithm>
+#include <concepts>
 #include <utility>
 
 #include "pstore/support/portab.hpp"
@@ -25,13 +26,12 @@ namespace pstore {
 
   /// An implementation of std::scope_exit<> which is based loosely on P0052r7 "Generic Scope
   /// Guard and RAII Wrapper for the Standard Library".
-  template <typename ExitFunction, typename = std::enable_if_t<std::is_invocable_v<ExitFunction>>>
+  template <std::invocable ExitFunction>
   class scope_exit {
   public:
-    template <
-      typename OtherExitFunction,
-      typename = std::enable_if_t<std::is_invocable_v<OtherExitFunction> &&
-                                  !std::is_same_v<scope_exit, remove_cvref_t<OtherExitFunction>>>>
+    template <typename OtherExitFunction>
+      requires (std::is_invocable_v<OtherExitFunction> &&
+                !std::is_same_v<scope_exit, std::remove_cvref_t<OtherExitFunction>>)
     explicit scope_exit (OtherExitFunction && other)
             : exit_function_{std::forward<OtherExitFunction> (other)} {}
 

@@ -125,8 +125,8 @@ namespace pstore {
         str << "readlink() of \"" << path << "\" failed";
         raise (errno_erc{error}, str.str ());
       }
-      PSTORE_STATIC_ASSERT (std::numeric_limits<std::size_t>::max () >=
-                            unsigned_cast (std::numeric_limits<ssize_t>::max ()));
+      static_assert (std::numeric_limits<std::size_t>::max () >=
+                     unsigned_cast (std::numeric_limits<ssize_t>::max ()));
       return static_cast<std::size_t> (num_chars);
     };
 

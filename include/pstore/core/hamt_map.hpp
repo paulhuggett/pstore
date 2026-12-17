@@ -141,12 +141,11 @@ namespace pstore {
       /// \param value  The key-value pair to be inserted.
       /// \result The bool component is true if the insertion took place and false if the
       /// assignment took place. The iterator component points at the exiting or new element.
-      template <typename OtherKeyType, typename OtherValueType,
-                typename = typename std::enable_if_t<
-                  pair_types_compatible<OtherKeyType, OtherValueType>::value>>
+      template <typename OtherKeyType, typename OtherValueType>
       auto insert (transaction_base & transaction,
                    std::pair<OtherKeyType, OtherValueType> const & value)
-        -> std::pair<iterator, bool>;
+        -> std::pair<iterator, bool>
+        requires pair_types_compatible<OtherKeyType, OtherValueType>::value;
 
       /// If a key equivalent to \p value first already exists in the container, assigns
       /// \p value second to the mapped type. If the key does not exist, inserts the new value
@@ -161,12 +160,11 @@ namespace pstore {
       /// \result The bool component is true if the insertion took place and false if the
       /// assignment took place. The iterator component points at the element inserted or
       /// updated.
-      template <typename OtherKeyType, typename OtherValueType,
-                typename = typename std::enable_if_t<
-                  pair_types_compatible<OtherKeyType, OtherValueType>::value>>
+      template <typename OtherKeyType, typename OtherValueType>
       auto insert_or_assign (transaction_base & transaction,
                              std::pair<OtherKeyType, OtherValueType> const & value)
-        -> std::pair<iterator, bool>;
+        -> std::pair<iterator, bool>
+        requires pair_types_compatible<OtherKeyType, OtherValueType>::value;
 
       /// If a key equivalent to \p key already exists in the container, assigns
       /// \p value to the mapped type. If the key does not exist, inserts the new value as
@@ -182,11 +180,10 @@ namespace pstore {
       /// \result The bool component is true if the insertion took place and false if the
       /// assignment took place. The iterator component points at the element inserted or
       /// updated.
-      template <typename OtherKeyType, typename OtherValueType,
-                typename = typename std::enable_if_t<
-                  pair_types_compatible<OtherKeyType, OtherValueType>::value>>
+      template <typename OtherKeyType, typename OtherValueType>
       auto insert_or_assign (transaction_base & transaction, OtherKeyType const & key,
-                             OtherValueType const & value) -> std::pair<iterator, bool>;
+                             OtherValueType const & value) -> std::pair<iterator, bool>
+        requires pair_types_compatible<OtherKeyType, OtherValueType>::value;
       ///@}
 
       /// \name Lookup
@@ -200,8 +197,8 @@ namespace pstore {
       /// \param key  The key value of the element to be found.
       /// \return Iterator to an element with key equivalent to key. If not such element is
       ///         found, past-the end iterator it returned.
-      template <typename OtherKeyType, typename = typename std::enable_if_t<
-                                         serialize::is_compatible_v<OtherKeyType, KeyType>>>
+      template <typename OtherKeyType>
+        requires serialize::is_compatible_v<OtherKeyType, KeyType>
       const_iterator find (database const & db, OtherKeyType const & key) const;
 
       /// Checks if there is an element with key equivalent to \p key in the container.
@@ -211,8 +208,8 @@ namespace pstore {
       /// \param db  The database to which the index belongs.
       /// \param key  The key value of the element to be check.
       /// \return True if the element is present in the container, false otherwise.
-      template <typename OtherKeyType, typename = typename std::enable_if_t<
-                                         serialize::is_compatible_v<OtherKeyType, KeyType>>>
+      template <typename OtherKeyType>
+        requires serialize::is_compatible_v<OtherKeyType, KeyType>
       bool contains (database const & db, OtherKeyType const & key) const {
         return this->find (db, key) != this->end (db);
       }
@@ -442,7 +439,8 @@ namespace pstore {
 
       /// Copy constructor. Allows for implicit conversion from a regular iterator to a
       /// const_iterator
-      template <bool Enable = IsConstIterator, typename = std::enable_if_t<Enable>>
+      template <bool Enable = IsConstIterator>
+        requires Enable
       // NOLINTNEXTLINE(hicpp-explicit-conversions)
       iterator_base (iterator_base<false> const & other) noexcept
               : db_{other.db_}
@@ -995,10 +993,12 @@ namespace pstore {
     // insert
     // ~~~~~~
     template <typename KeyType, typename ValueType, typename Hash, typename KeyEqual>
-    template <typename OtherKeyType, typename OtherValueType, typename>
+    template <typename OtherKeyType, typename OtherValueType>
     auto hamt_map<KeyType, ValueType, Hash, KeyEqual>::insert (
       transaction_base & transaction, std::pair<OtherKeyType, OtherValueType> const & value)
-      -> std::pair<iterator, bool> {
+      -> std::pair<iterator, bool>
+      requires pair_types_compatible<OtherKeyType, OtherValueType>::value
+    {
 
       return this->insert_or_upsert (transaction, value, false /*is_upsert*/);
     }
@@ -1006,10 +1006,12 @@ namespace pstore {
     // insert or assign
     // ~~~~~~~~~~~~~~~~
     template <typename KeyType, typename ValueType, typename Hash, typename KeyEqual>
-    template <typename OtherKeyType, typename OtherValueType, typename>
+    template <typename OtherKeyType, typename OtherValueType>
     auto hamt_map<KeyType, ValueType, Hash, KeyEqual>::insert_or_assign (
       transaction_base & transaction, std::pair<OtherKeyType, OtherValueType> const & value)
-      -> std::pair<iterator, bool> {
+      -> std::pair<iterator, bool>
+      requires pair_types_compatible<OtherKeyType, OtherValueType>::value
+    {
 
       return this->insert_or_upsert (transaction, value, true /*is_upsert*/);
     }
@@ -1017,10 +1019,12 @@ namespace pstore {
     // insert or assign
     // ~~~~~~~~~~~~~~~~
     template <typename KeyType, typename ValueType, typename Hash, typename KeyEqual>
-    template <typename OtherKeyType, typename OtherValueType, typename>
+    template <typename OtherKeyType, typename OtherValueType>
     auto hamt_map<KeyType, ValueType, Hash, KeyEqual>::insert_or_assign (
       transaction_base & transaction, OtherKeyType const & key, OtherValueType const & value)
-      -> std::pair<iterator, bool> {
+      -> std::pair<iterator, bool>
+      requires pair_types_compatible<OtherKeyType, OtherValueType>::value
+    {
 
       return this->insert_or_assign (transaction, std::make_pair (key, value));
     }
@@ -1074,7 +1078,8 @@ namespace pstore {
     // find
     // ~~~~
     template <typename KeyType, typename ValueType, typename Hash, typename KeyEqual>
-    template <typename OtherKeyType, typename>
+    template <typename OtherKeyType>
+      requires serialize::is_compatible_v<OtherKeyType, KeyType>
     auto hamt_map<KeyType, ValueType, Hash, KeyEqual>::find (database const & db,
                                                              OtherKeyType const & key) const
       -> const_iterator {

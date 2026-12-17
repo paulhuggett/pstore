@@ -25,7 +25,7 @@
 namespace pstore {
 
 #ifndef NDEBUG
-  PSTORE_NO_RETURN
+  [[noreturn]]
   void assert_failed (char const * str, char const * file, int line);
 #endif // NDEBUG
 

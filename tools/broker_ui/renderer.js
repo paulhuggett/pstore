@@ -17,8 +17,8 @@ import { series } from './series.js'
 
 const bridgeAPI = window.bridgeAPI;
 
-function newWS (port, channel, onMessage) {
-  const socket = new WebSocket('ws://localhost:' + port + '/' + channel)
+function newWS (broker, channel, onMessage) {
+  const socket = new WebSocket(broker + '/' + channel)
   socket.onerror = event => {
     // FIXME: this is no longer possible in Electron: page rendering now runs
     // in its own process. See the Electron IPC docs.
@@ -33,7 +33,7 @@ function newWS (port, channel, onMessage) {
     }).then(p => {
       console.log('button clicked was ', p.response)
       if (p.response === 1) {
-        return newWS(port, channel, onMessage)
+        return newWS(broker, channel, onMessage)
       }
     }).catch(error => {
       console.error(error)
@@ -69,9 +69,7 @@ function messageReceived (msg) {
   }
 }
 
-const port = 8080
-//const localhost = window.location.host;
-newWS(port, 'uptime', messageReceived)
-newWS(port, 'commits', messageReceived)
+newWS(bridgeAPI.broker, 'uptime', messageReceived)
+newWS(bridgeAPI.broker, 'commits', messageReceived)
 
 bridgeAPI.ipcRenderer()

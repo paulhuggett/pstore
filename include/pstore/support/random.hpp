@@ -21,20 +21,30 @@
 #include <limits>
 #include <random>
 
+#include "pstore/support/assert.hpp"
+
 namespace pstore {
 
+  /// A source of uniformly distributed pseudo-random integers. The sequence is predictable
+  /// to anyone who can observe enough of it, so it must not be used where values need to be
+  /// unguessable.
+  ///
+  /// \tparam Ty  The type of the values produced. One of the integer types permitted by
+  ///   std::uniform_int_distribution.
   template <typename Ty>
   class random_generator {
   public:
     random_generator ()
             : generator_ (device_ ()) {}
 
-    constexpr Ty get (Ty max) { return distribution_ (generator_) % max; }
-    constexpr Ty get () {
-      constexpr auto max = std::numeric_limits<Ty>::max ();
-      static_assert (max > Ty{0}, "max must be > 0");
-      return get (max);
+    /// \param max  The exclusive upper bound of the result. Must be greater than 0.
+    /// \returns A value in the range [0, max).
+    Ty get (Ty const max) {
+      PSTORE_ASSERT (max > Ty{0});
+      return std::uniform_int_distribution<Ty>{Ty{0}, static_cast<Ty> (max - 1)}(generator_);
     }
+    /// \returns A value in the range [0, std::numeric_limits<Ty>::max()].
+    Ty get () { return distribution_ (generator_); }
 
   private:
     std::random_device device_;

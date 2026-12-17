@@ -94,6 +94,11 @@ if lit_config.params.get ('examples') is not None:
 if lit_config.params.get ('broker') is not None:
     config.available_features.add ('broker')
 
+# add 'httpd' if '--param httpd' was specified on the command line. This
+# indicates that pstore-httpd was built and that the broker has an HTTP server.
+if lit_config.params.get ('httpd') is not None:
+    config.available_features.add ('httpd')
+
 # Add 'is_inside_llvm' if '--param is_inside_llvm' was on the command line. This
 # should happen to indicate that this build is happening inside the LLVM framework
 # and hence LLVM tools are available.
@@ -108,12 +113,24 @@ if lit_config.params.get ('npm') is not None:
     config.available_features.add ('npm')
     config.substitutions.append (('%npm', lit_config.params['npm']))
 
+# The path of the openssl tool. Empty if it wasn't found.
+config.substitutions.append (('%openssl', lit_config.params.get ('openssl', '')))
+
 config.substitutions.append (('%binaries', '@LIT_CONFIG_DIR@'))
 config.substitutions.append (('%foo', 'this-is-foo'))
 config.substitutions.append (('%stores', data_store_path ()))
 config.substitutions.append (('%python', sys.executable))
 
+# Tests may skip checks if an optional tool is missing. That would go unnoticed in a CI build, so let
+# them know (GitHub sets this variable) that they should fail instead.
+if os.environ.get ('CI'):
+    config.environment ['CI'] = os.environ ['CI']
+
 if is_windows:
     config.environment ['APPDATA'] = os.environ.get ('APPDATA')
+    # Windows needs these to find the directory in which it stores the machine's private keys.
+    for var in ['ALLUSERSPROFILE', 'ProgramData', 'SystemDrive']:
+        if os.environ.get (var):
+            config.environment [var] = os.environ [var]
 
 #eof lit.cfg

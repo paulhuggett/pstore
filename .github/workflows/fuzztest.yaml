@@ -1,6 +1,9 @@
 name: Fuzz Test
+# Pushes are restricted to main so that pushing to a pull request's branch runs
+# the workflow once (for the pull_request event) rather than twice.
 on:
   push:
+    branches: [ "main" ]
   pull_request:
     types: [opened, synchronize, reopened]
 permissions:
@@ -31,6 +34,7 @@ jobs:
           sudo apt-get install -y    \
             "clang-${CLANG_VERSION}" \
             cmake                    \
+            libssl-dev               \
             ninja-build
 
       - name: Configure

@@ -265,14 +265,14 @@ TYPED_TEST (SparseArray, HasIndex) {
   std::set<std::size_t> indices{2, 3, 5, 7};
   auto arr =
     sparse_array<int, TypeParam>::make_unique (std::begin (indices), std::end (indices), {});
-  EXPECT_EQ (arr->has_index (0), indices.find (0) != indices.end ());
-  EXPECT_EQ (arr->has_index (1), indices.find (1) != indices.end ());
-  EXPECT_EQ (arr->has_index (2), indices.find (2) != indices.end ());
-  EXPECT_EQ (arr->has_index (3), indices.find (3) != indices.end ());
-  EXPECT_EQ (arr->has_index (4), indices.find (4) != indices.end ());
-  EXPECT_EQ (arr->has_index (5), indices.find (5) != indices.end ());
-  EXPECT_EQ (arr->has_index (6), indices.find (6) != indices.end ());
-  EXPECT_EQ (arr->has_index (7), indices.find (7) != indices.end ());
+  EXPECT_EQ (arr->has_index (0), indices.contains (0));
+  EXPECT_EQ (arr->has_index (1), indices.contains (1));
+  EXPECT_EQ (arr->has_index (2), indices.contains (2));
+  EXPECT_EQ (arr->has_index (3), indices.contains (3));
+  EXPECT_EQ (arr->has_index (4), indices.contains (4));
+  EXPECT_EQ (arr->has_index (5), indices.contains (5));
+  EXPECT_EQ (arr->has_index (6), indices.contains (6));
+  EXPECT_EQ (arr->has_index (7), indices.contains (7));
 }
 
 TYPED_TEST (SparseArray, Indices) {

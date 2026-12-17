@@ -89,9 +89,8 @@ namespace pstore {
       static constexpr ValueType value = std::numeric_limits<std::uint64_t>::max ();
     };
 
-    template <typename ValueType, unsigned Index, unsigned Bits,
-              typename = std::enable_if_t<std::is_unsigned_v<ValueType> &&
-                                          Index + Bits <= sizeof (ValueType) * 8>>
+    template <typename ValueType, unsigned Index, unsigned Bits>
+      requires (std::is_unsigned_v<ValueType> && Index + Bits <= sizeof (ValueType) * 8)
     class bit_field_base {
     public:
       static constexpr auto first_bit = Index;
@@ -107,8 +106,8 @@ namespace pstore {
       /// Returns the value stored in this bit-field.
       constexpr value_type value () const noexcept { return (this->value_ >> Index) & this->mask_; }
 
-      template <typename T, typename = std::enable_if_t<std::is_unsigned_v<T> &&
-                                                        sizeof (T) <= sizeof (value_type)>>
+      template <typename T>
+        requires (std::is_unsigned_v<T> && sizeof (T) <= sizeof (value_type))
       void assign (T v) noexcept {
         value_ = static_cast<value_type> (value_ & ~(mask_ << Index)) |
                  static_cast<value_type> ((v & mask_) << Index);

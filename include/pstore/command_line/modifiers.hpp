@@ -90,8 +90,8 @@ namespace pstore::command_line {
       ///   member function.
       /// \param option  An option instance.
       /// \returns  A reference to \p opt.
-      template <typename Option, typename = std::enable_if_t<std::is_base_of_v<option, Option> &&
-                                                             has_parser_v<Option>>>
+      template <typename Option>
+        requires std::is_base_of_v<option, Option> && has_parser_v<Option>
       Option & apply (Option & option) const {
         auto & p = option.parser ();
         for (auto const & v : literals_) {
@@ -138,7 +138,8 @@ namespace pstore::command_line {
     /// \tparam Option A subclass of option.
     /// \param option  An option instance.
     /// \returns  A reference to \p option.
-    template <typename Option, typename = std::enable_if_t<std::is_base_of_v<option, Option>>>
+    template <typename Option>
+      requires std::is_base_of_v<option, Option>
     Option & apply (Option & option) const {
       option.set_name (name_);
       return option;
@@ -162,7 +163,8 @@ namespace pstore::command_line {
     /// \tparam Option A subclass of option.
     /// \param option  An option instance.
     /// \returns  A reference to \p option.
-    template <typename Option, typename = std::enable_if_t<std::is_base_of_v<option, Option>>>
+    template <typename Option>
+      requires std::is_base_of_v<option, Option>
     Option & apply (Option & option) const {
       option.set_usage (usage_);
       return option;
@@ -185,7 +187,8 @@ namespace pstore::command_line {
     /// \tparam Option A subclass of option.
     /// \param option  An option instance.
     /// \returns  A reference to \p option.
-    template <typename Option, typename = std::enable_if_t<std::is_base_of_v<option, Option>>>
+    template <typename Option>
+      requires std::is_base_of_v<option, Option>
     Option & apply (Option & option) const {
       option.set_description (desc_);
       return option;
@@ -211,7 +214,8 @@ namespace pstore::command_line {
     /// \tparam Option A subclass of option.
     /// \param option  An option instance.
     /// \returns  A reference to \p option.
-    template <typename Option, typename = std::enable_if_t<std::is_base_of_v<option, Option>>>
+    template <typename Option>
+      requires std::is_base_of_v<option, Option>
     Option & apply (Option & option) const {
       option.set_initial_value (init_);
       return option;
@@ -231,7 +235,8 @@ namespace pstore::command_line {
       /// \tparam Option A subclass of option.
       /// \param option  An option instance.
       /// \returns  A reference to \p option.
-      template <typename Option, typename = std::enable_if_t<std::is_base_of_v<option, Option>>>
+      template <typename Option>
+        requires std::is_base_of_v<option, Option>
       Option & apply (Option & option) const noexcept {
         option.set_comma_separated ();
         return option;
@@ -261,7 +266,8 @@ namespace pstore::command_line {
     /// \tparam Option A subclass of option.
     /// \param option  An option instance.
     /// \returns  A reference to \p option.
-    template <typename Option, typename = std::enable_if_t<std::is_base_of_v<option, Option>>>
+    template <typename Option>
+      requires std::is_base_of_v<option, Option>
     Option & apply (Option & option) const {
       option.set_category (&cat_);
       return option;
@@ -287,11 +293,12 @@ namespace pstore::command_line {
   }
 
   template <typename Option>
-  std::enable_if_t<is_option<Option>, void> apply_modifiers_to_option (Option &&) {}
+    requires is_option<Option>
+  void apply_modifiers_to_option (Option &&) {}
 
   template <typename Option, typename Modifier, typename... Mods>
-  std::enable_if_t<is_option<Option> && !is_option<Modifier>, void>
-  apply_modifiers_to_option (Option && opt, Modifier && m0, Mods &&... mods) {
+    requires (is_option<Option> && !is_option<Modifier>)
+  void apply_modifiers_to_option (Option && opt, Modifier && m0, Mods &&... mods) {
     make_modifier (std::forward<Modifier> (m0)).apply (opt);
     apply_modifiers_to_option (std::forward<Option> (opt), std::forward<Mods> (mods)...);
   }

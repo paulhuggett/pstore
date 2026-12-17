@@ -35,15 +35,15 @@ namespace pstore {
       /// \param align  The alignment of the BSS data. Must be a power of 2.
       /// \param size  The number of bytes of BSS data.
       bss_section (unsigned const align, size_type const size) {
-        PSTORE_STATIC_ASSERT (std::is_standard_layout<bss_section>::value);
-        PSTORE_STATIC_ASSERT (offsetof (bss_section, field64_) == 0);
-        PSTORE_STATIC_ASSERT (sizeof (bss_section) == 8);
-        PSTORE_STATIC_ASSERT (alignof (bss_section) == 8);
+        static_assert (std::is_standard_layout<bss_section>::value);
+        static_assert (offsetof (bss_section, field64_) == 0);
+        static_assert (sizeof (bss_section) == 8);
+        static_assert (alignof (bss_section) == 8);
 
         PSTORE_ASSERT (bit_count::pop_count (align) == 1);
         align_ = bit_count::ctz (align);
-        PSTORE_STATIC_ASSERT (decltype (size_)::last_bit - decltype (size_)::first_bit ==
-                              sizeof (size_type) * 8);
+        static_assert (decltype (size_)::last_bit - decltype (size_)::first_bit ==
+                       sizeof (size_type) * 8);
         size_ = size;
       }
 
