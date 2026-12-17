@@ -513,7 +513,7 @@ namespace {
       auto const index =
         pstore::index::get_index<pstore::trailer::indices::write> (transaction.db ());
       auto const [ptr, addr] = transaction.alloc_rw<char> (value.size ());
-      std::copy (value.begin (), value.end (), ptr.get ());
+      std::ranges::copy (value, ptr.get ());
       index->insert_or_assign (transaction, key, make_extent (addr, value.size ()));
     }
 
