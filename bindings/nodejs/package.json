@@ -1,0 +1,36 @@
+{
+  "name": "pstore-js",
+  "version": "0.1.0",
+  "private": true,
+  "description": "pstore bindings for Node.js",
+  "author": "Paul Bowen-Huggett",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/paulhuggett/pstore",
+    "directory": "bindings/nodejs"
+  },
+  "type": "module",
+  "exports": "./lib/database.js",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26"
+  },
+  "binary": {
+    "napi_versions": [
+      8
+    ]
+  },
+  "scripts": {
+    "install": "cmake-js compile",
+    "build": "cmake-js compile",
+    "build:debug": "cmake-js rebuild --debug",
+    "clean": "cmake-js clean",
+    "start": "node lib/show.js",
+    "pretest": "cmake-js compile && cmake-js compile --target pstore-js-write",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "cmake-js": "^9.0.0",
+    "node-addon-api": "^8.9.2"
+  }
+}
