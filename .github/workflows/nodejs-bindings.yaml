@@ -36,9 +36,13 @@ jobs:
         with:
           node-version: 24
 
-      # This also builds the native code.
-      - name: Install and Build
-        run: npm ci
+      # Don't run the install scripts of third-party packages. That also disables
+      # our own, which builds the native code, so do that separately.
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build
+        run: npm run build
 
       - name: Test
         run: npm test
