@@ -11,6 +11,11 @@ updates:
       interval: monthly
 
   - package-ecosystem: npm
+    directory: /bindings/nodejs
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: npm
     directory: /tools/broker_ui
     schedule:
       interval: monthly
